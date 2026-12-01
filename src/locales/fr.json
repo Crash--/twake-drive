@@ -153,6 +153,7 @@
     "share": {
       "cta": "Partager",
       "title": "Partager",
+      "unavailable": "Le partage est indisponible pour le moment. Rien n'a été modifié.",
       "details": {
         "title": "Détails du partage",
         "createdAt": "Depuis le %{date}",
@@ -586,6 +587,7 @@
     }
   },
   "History": {
+    "loadError": "L'historique de ce fichier n'a pas pu être chargé.",
     "description": "Les 20 dernières versions de vos fichiers sont conservées automatiquement. Sélectionnez une version pour la télécharger.",
     "current_version": "Version actuelle",
     "loading": "Chargement...",

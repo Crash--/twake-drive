@@ -10,6 +10,8 @@ jest.mock('cozy-client', () => ({
   useQuery: jest.fn()
 }))
 
+jest.mock('@/lib/logger', () => ({ warn: jest.fn() }))
+
 const makeFile = id => ({
   _id: id,
   _type: 'io.cozy.files',
@@ -261,6 +263,27 @@ describe('usePersonalRecents', () => {
         expect(result.current.data).toEqual([makeFile('a'), makeFile('c')])
       )
       expect(fetchMore).toHaveBeenCalledTimes(2)
+    })
+
+    it('does not leave a failed load of the next page unhandled', async () => {
+      const fetchMore = jest.fn().mockRejectedValue(new Error('Network error'))
+      mockQueryResult({
+        data: [makeRecent('hidden-1')],
+        hasMore: true,
+        fetchMore
+      })
+      const unhandled = jest.fn()
+      process.on('unhandledRejection', unhandled)
+
+      try {
+        renderHook(() => usePersonalRecents({ isVisible }))
+        await act(() => new Promise(resolve => setTimeout(resolve)))
+      } finally {
+        process.off('unhandledRejection', unhandled)
+      }
+
+      expect(fetchMore).toHaveBeenCalledTimes(1)
+      expect(unhandled).not.toHaveBeenCalled()
     })
 
     it('stops loading more at the last page, even if its rows are hidden', async () => {

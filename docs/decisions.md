@@ -101,3 +101,45 @@ Categories: UX, UI, Product, Architecture, Infra, Tech.
 - Decided by: doubleface, in an agent session on 2026-11-30, accepting the intent of [JF-Cozy's review comment](https://github.com/linagora/twake-drive/pull/4505#discussion_r4737064340).
 - Why: avoid duplicating review rules without losing decisions that apply beyond the review itself.
 - Scope: Twake Drive web code reviews and the repository decision log.
+
+## 2026-11-27, [Architecture] The LOOKUP intent tells an app which files it stored
+
+- Decision: Drive serves a `LOOKUP` intent on `io.cozy.files`, with no interface: it takes 1 to 100 references with the rules of the UPLOAD intent and answers, for each id, `{ fileId }` of a file out of the trash that references it, or `null`. Nothing else about the file is given: no name, no folder, no path, so that a caller cannot walk up the folders of a file by asking again.
+- Decided by: Crash-- (CTO), 2026-11-27; reduced to the file id on 2026-11-30
+- Why: Twake Mail (web and Flutter) shows "See in Drive" on an attachment already saved without calling the Stack itself nor holding a permission on its references; Drive, which reads the files anyway, leaves out a file in the trash.
+- Scope: the LOOKUP intent (`docs/lookup-intent.md`); it replaces the reading of the references by the app in the UPLOAD decision of 2026-11-26.
+
+## 2026-11-27, [Security] The LOOKUP intent is open to every app
+
+- Decision: as every intent of Drive, `LOOKUP` answers any app, with no list of allowed origins.
+- Decided by: Crash-- (CTO), 2026-11-27
+- Why: an app learns about a file only if it knows the id of the item it comes from, and the answer goes to its own origin only; a list of origins would have to be kept per environment.
+- Scope: the LOOKUP intent.
+
+## 2026-12-01, [Architecture] A stale response may list a deleted version again
+
+- Decision: deleting a version of a drive file removes it from the `old_versions` relationship in the store and nothing more; a response read before the deletion and received after it may list the version again until the file is fetched anew, and deleting a version that no longer exists is a success.
+- Decided by: Erwan Guyader, in a session with an agent (Claude Code), 2026-12-01, on the reviews of [doubleface](https://github.com/linagora/twake-drive/pull/4648#discussion_r4695170299) and [OpenCode](https://github.com/linagora/twake-drive/pull/4648#issuecomment-7289103188)
+- Why: it takes a request on the same file in flight through the whole deletion, guarding against it means keeping deleted versions outside the store, and a second deletion clears the row.
+- Scope: desktop and mobile, the history of a file; the deletion of a version that no longer exists covers personal files too.
+
+## 2026-12-01, [Product] List the shortcuts of received sharings only in Sharings
+
+- Decision: My Drive, Recent, the viewers opened from them, the Move and Duplicate dialogs and the file picker do not list the `.url` shortcuts the stack creates for received sharings (`isSharingShortcut`); Sharings and its invitations keep them. Shortcuts created by the user stay listed.
+- Decided by: Anton Shepilov, in an agent session on 2026-12-01, [#4674](https://github.com/linagora/twake-drive/issues/4674).
+- Why: they are internal files that showed for a moment then disappeared; the document alone tells them apart, before the sharings are loaded.
+- Scope: Twake Drive web; search and the trash are unchanged.
+
+## 2026-12-01, [Tech] Test the helper that decides, not each view that calls it
+
+- Decision: sharing and shared-drive logic is covered by tests of the helper that decides (ownership, filtering, permissions), including the recipient side; a view that only calls it has no test for that call. The "Before opening a PR" list of `AGENTS.md` says so.
+- Decided by: JF-Cozy, [review comment](https://github.com/linagora/twake-drive/pull/4675#discussion_r4755832915)
+- Why: the previous wording read as one test per touched file, and led to tests that only checked that a view called the filter.
+- Scope: Twake Drive web code and its tests.
+
+## 2026-12-01, [Product] Put the pointer files behind drive.docs-v2.enabled
+
+- Decision: Drive reads the pointer files that apps declare in their manifest only with the flag `drive.docs-v2.enabled`. Without it, Drive reads no app catalog and treats a pointer as a plain file: no app link, no share through the app, no hand-over from the viewer, no creation entry.
+- Decided by: Crash-- (CTO), 2026-12-01.
+- Why: the Docs work ships in steps; with the flag off, Drive behaves as it did before.
+- Scope: desktop and mobile web, every entry point that reads the pointers of the apps.

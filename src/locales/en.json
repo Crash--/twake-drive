@@ -153,6 +153,7 @@
     "share": {
       "cta": "Share",
       "title": "Share",
+      "unavailable": "Sharing is unavailable for the moment. Nothing has been changed.",
       "details": {
         "title": "Sharing details",
         "createdAt": "On %{date}",
@@ -586,6 +587,7 @@
     }
   },
   "History": {
+    "loadError": "The history of this file could not be loaded.",
     "description": "The last 20 versions of your files are automatically kept. Select a version to download it.",
     "current_version": "Current version",
     "loading": "Loading...",
