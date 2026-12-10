@@ -1,6 +1,13 @@
 import cx from 'classnames'
 import PropTypes from 'prop-types'
-import React, { forwardRef, memo, useCallback, useMemo } from 'react'
+import React, {
+  forwardRef,
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef
+} from 'react'
 
 import Box from 'cozy-ui/transpiled/react/Box'
 import VirtualizedTable from 'cozy-ui/transpiled/react/Table/Virtualized'
@@ -136,6 +143,7 @@ export const PickerViewTable = memo(
     isItemDisabled = () => false,
     getItemDisabledReason = () => null,
     fetchMore,
+    nextPageKey = null,
     scrollerRef,
     virtuosoRef,
     withFilePath,
@@ -147,6 +155,25 @@ export const PickerViewTable = memo(
       const defaultColumns = makePickerViewColumns(t)
       return isMobile ? defaultColumns.slice(0, 1) : defaultColumns
     }, [isMobile, t])
+
+    // An empty folder page can unlock file pagination without moving the visible end.
+    const pendingEnd = useRef(null)
+    const handleRangeChanged = ({ endIndex }) => {
+      if (endIndex !== items.length - 1) pendingEnd.current = null
+      else if (!fetchMore) pendingEnd.current = { index: endIndex }
+    }
+    const handleEndReached = index => {
+      pendingEnd.current = { index, requested: nextPageKey }
+      fetchMore(index)
+    }
+    useEffect(() => {
+      const end = pendingEnd.current
+      if (!end || end.index !== items.length - 1) return
+      if (fetchMore && end.requested !== nextPageKey) {
+        end.requested = nextPageKey
+        fetchMore(end.index)
+      }
+    }, [fetchMore, items.length, nextPageKey])
 
     const selectionModeActive = itemsIdsSelected.length > 0
     const isSelectedItem = useCallback(
@@ -228,7 +255,8 @@ export const PickerViewTable = memo(
           components={isMobile ? mobileTableComponents : tableComponents}
           rows={items}
           columns={columns}
-          endReached={fetchMore}
+          rangeChanged={handleRangeChanged}
+          endReached={fetchMore ? handleEndReached : null}
           scrollerRef={scrollerRef}
           selectedItems={selectedItems}
           isSelectedItem={isSelectedItem}
@@ -250,6 +278,7 @@ PickerViewTable.propTypes = {
   isItemDisabled: PropTypes.func.isRequired,
   getItemDisabledReason: PropTypes.func,
   fetchMore: PropTypes.func,
+  nextPageKey: PropTypes.string,
   scrollerRef: PropTypes.func,
   virtuosoRef: PropTypes.object,
   withFilePath: PropTypes.bool,

@@ -151,6 +151,7 @@
   },
   "Files": {
     "share": {
+      "unavailable": "Hiện không thể chia sẻ. Không có thay đổi nào được thực hiện.",
       "cta": "Chia sẻ",
       "title": "Chia sẻ",
       "details": {
@@ -540,7 +541,9 @@
     "error": "Đã xảy ra lỗi. Vui lòng thử lại"
   },
   "FileOpenerExternal": {
-    "fileNotFoundError": "Lỗi: không tìm thấy tệp"
+    "fileNotFoundError": "Lỗi: không tìm thấy tệp",
+    "unavailable": "Tệp này không khả dụng",
+    "unavailableReason": "Tệp có thể đã được di chuyển hoặc xóa, hoặc bạn không còn quyền truy cập."
   },
   "TOS": {
     "updated": {
@@ -586,6 +589,7 @@
     }
   },
   "History": {
+    "loadError": "Không thể tải lịch sử của tệp này.",
     "description": "20 phiên bản gần nhất của tệp sẽ được lưu tự động. Chọn một phiên bản để tải về.",
     "current_version": "Phiên bản hiện tại",
     "loading": "Đang tải...",
@@ -709,8 +713,7 @@
     "cancel": "Không, không phải bây giờ"
   },
   "searchbar": {
-    "placeholder": "Tìm kiếm bất kỳ thứ gì",
-    "empty": "Không tìm thấy kết quả cho truy vấn “%{query}”"
+    "placeholder": "Tìm kiếm bất kỳ thứ gì"
   },
   "button": {
     "back": "Quay lại",
@@ -898,6 +901,7 @@
     }
   },
   "FilePicker": {
+    "retry": "Thử lại",
     "linkTitle": "Liên kết cho %{name}",
     "close": "Đóng",
     "recents": {
@@ -933,5 +937,8 @@
       "CONSTRAINT_VIOLATION": "Các mục đã chọn không đáp ứng các điều kiện của thao tác này.",
       "DOCUMENTS_FAILED": "Không thể lấy các tài liệu đã chọn và đường dẫn của chúng."
     }
+  },
+  "OpenInNewTabButton": {
+    "label": "Mở trong thẻ mới"
   }
 }

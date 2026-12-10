@@ -1,14 +1,18 @@
 import React, { useCallback, useEffect, useState, useMemo } from 'react'
 import { RemoveScroll } from 'react-remove-scroll'
-import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import {
+  useLocation,
+  useNavigate,
+  useOutlet,
+  useParams
+} from 'react-router-dom'
 
 import { Icon, Share } from '@linagora/twake-icons'
-import { Q, useClient } from 'cozy-client'
+import { useClient } from 'cozy-client'
 import flag from 'cozy-flags'
 import Button from 'cozy-ui/transpiled/react/Buttons'
 import useBreakpoints from 'cozy-ui/transpiled/react/providers/Breakpoints'
-import Viewer, {
-  FooterActionButtons,
+import {
   ForwardOrDownloadButton,
   ToolbarButtons,
   SharingButton
@@ -22,15 +26,23 @@ import { useCurrentFileId } from '@/hooks'
 import { useMoreMenuActions } from '@/hooks/useMoreMenuActions'
 import logger from '@/lib/logger'
 import { navigateToModal } from '@/modules/actions/helpers'
+import { DriveFileViewer } from '@/modules/viewer/DriveFileViewer'
 import Fallback from '@/modules/viewer/Fallback'
 import MoreMenu from '@/modules/viewer/MoreMenu'
 import { resolveShouldHideSharingActions } from '@/modules/viewer/shouldHideSharingActions'
 import {
-  canOpenPdfWithOnlyOffice,
+  useBrowsableFiles,
+  usePointerHandOver
+} from '@/modules/viewer/usePointerHandOver'
+import {
   isOfficeEnabled,
   makeOnlyOfficeFileRoute
 } from '@/modules/views/OnlyOffice/helpers'
-import { isPdfEditorEnabled, makePdfRoute } from '@/modules/views/Pdf/helpers'
+import { isPdf } from '@/modules/views/Pdf/helpers'
+import {
+  buildFileOrFolderByIdQuery,
+  buildSharedDriveFileOrFolderByIdQuery
+} from '@/queries'
 
 /**
  * Shows a set of files through cozy-ui's Viewer
@@ -40,19 +52,23 @@ import { isPdfEditorEnabled, makePdfRoute } from '@/modules/views/Pdf/helpers'
  * - If the file to show is not present in the query results, will call
  *   fetchMore() on the query
  */
-const FilesViewer = ({ filesQuery, files, onClose, onChange, viewerProps }) => {
+const FilesViewer = ({
+  filesQuery,
+  files,
+  onClose,
+  onChange,
+  viewerProps,
+  resolvedFileId
+}) => {
   const [currentFile, setCurrentFile] = useState(null)
-  const [fetchingMore, setFetchingMore] = useState(false)
   const { isDesktop } = useBreakpoints()
-  const fileId = useCurrentFileId()
+  const routeFileId = useCurrentFileId()
+  const fileId = resolvedFileId || routeFileId
   const client = useClient()
   const { t } = useI18n()
   const navigate = useNavigate()
   const location = useLocation()
   const { driveId } = useParams()
-  const canEditPdfWithOnlyOffice = canOpenPdfWithOnlyOffice(
-    isOfficeEnabled(isDesktop)
-  )
 
   const handleOnClose = useCallback(() => {
     if (onClose) {
@@ -69,13 +85,11 @@ const FilesViewer = ({ filesQuery, files, onClose, onChange, viewerProps }) => {
     [onChange]
   )
 
-  const currentIndex = useMemo(() => {
-    return files.findIndex(f => f.id === fileId)
-  }, [files, fileId])
+  const { browsableFiles, currentIndex } = useBrowsableFiles(files, fileId)
   const hasCurrentIndex = useMemo(() => currentIndex != -1, [currentIndex])
   const viewerFiles = useMemo(
-    () => (hasCurrentIndex ? files : [currentFile]),
-    [hasCurrentIndex, files, currentFile]
+    () => (hasCurrentIndex ? browsableFiles : [currentFile]),
+    [hasCurrentIndex, browsableFiles, currentFile]
   )
 
   useEffect(() => {
@@ -87,17 +101,21 @@ const FilesViewer = ({ filesQuery, files, onClose, onChange, viewerProps }) => {
     // directly as a contingency measure
     const fetchFileIfNecessary = async () => {
       if (hasCurrentIndex) return
-      if (currentFile && isMounted) {
-        setCurrentFile(null)
-      }
 
       try {
-        const { data } = await client.query(
-          Q('io.cozy.files').getById(fileId).sharingById(driveId)
-        )
-        const fileWithPath = await ensureFileHasPath(data, client)
-        isMounted && setCurrentFile(fileWithPath)
+        const query = driveId
+          ? buildSharedDriveFileOrFolderByIdQuery({ fileId, driveId })
+          : buildFileOrFolderByIdQuery(fileId)
+        const { data } = await client.fetchQueryAndGetFromState({
+          definition: query.definition(),
+          options: query.options
+        })
+        const fileWithPath =
+          driveId && isPdf(data) ? data : await ensureFileHasPath(data, client)
+        isMounted &&
+          setCurrentFile(driveId ? { ...fileWithPath, driveId } : fileWithPath)
       } catch (_e) {
+        if (!isMounted) return
         logger.warn("can't find the file")
         handleOnClose()
       }
@@ -108,40 +126,25 @@ const FilesViewer = ({ filesQuery, files, onClose, onChange, viewerProps }) => {
     return () => {
       isMounted = false
     }
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [fileId, driveId, hasCurrentIndex, client, handleOnClose])
 
+  const { hasMore, fetchMore, bookmark, data } = filesQuery
+  const shouldFetchMore =
+    hasMore &&
+    (currentIndex === -1 || browsableFiles.length - currentIndex <= 5)
+  // A page of pointers advances the query cursor without adding a viewer neighbour.
+  const pageCursor = bookmark ?? data?.length
   useEffect(() => {
-    let isMounted = true
-
-    // If we get close of the last file fetched, but we know there are more in the folder
-    // (it shouldn't happen in /recent), we fetch more files
-    const fetchMoreIfNecessary = async () => {
-      if (fetchingMore) {
-        return
-      }
-
-      setFetchingMore(true)
+    if (!shouldFetchMore) return
+    const fetchNextPage = async () => {
       try {
-        const currentIndex = files.findIndex(f => f.id === fileId)
-
-        if (
-          (filesQuery.data.length - currentIndex <= 5 || currentIndex === -1) &&
-          filesQuery.hasMore &&
-          isMounted
-        ) {
-          await filesQuery.fetchMore()
-        }
-      } finally {
-        setFetchingMore(false)
+        await fetchMore()
+      } catch (error) {
+        logger.warn('Failed to load more files in the viewer', error)
       }
     }
-
-    fetchMoreIfNecessary()
-
-    return () => {
-      isMounted = false
-    }
-  }, [fetchingMore, filesQuery, files, fileId])
+    fetchNextPage()
+  }, [shouldFetchMore, pageCursor, fetchMore])
 
   const viewerIndex = useMemo(
     () => (hasCurrentIndex ? currentIndex : 0),
@@ -155,9 +158,21 @@ const FilesViewer = ({ filesQuery, files, onClose, onChange, viewerProps }) => {
     shouldHideIfSharedDriveRecipient: shouldHideSharingActions
   })
 
+  const shownFile = viewerFiles[viewerIndex]
+  const actionOutlet = useOutlet()
+  const isHandingOver = usePointerHandOver(shownFile, {
+    enabled: actionOutlet === null && shownFile?.id === fileId
+  })
+
   // If we can't find the file, we fallback to the (potentially loading)
   // direct stat made by the viewer
-  if (currentIndex === -1 && !currentFile) {
+  if (
+    (currentIndex === -1 &&
+      (!currentFile ||
+        currentFile.id !== fileId ||
+        (driveId && currentFile.driveId !== driveId))) ||
+    isHandingOver
+  ) {
     return <FilesViewerLoading />
   }
 
@@ -173,7 +188,13 @@ const FilesViewer = ({ filesQuery, files, onClose, onChange, viewerProps }) => {
       prefixMenuId="FileViewerMenu"
     >
       <RemoveScroll>
-        <Viewer
+        <DriveFileViewer
+          footerActions={
+            <>
+              {!shouldHideSharingActions && <SharingButton />}
+              <ForwardOrDownloadButton variant="buttonIcon" />
+            </>
+          }
           files={viewerFiles}
           currentIndex={viewerIndex}
           onChangeRequest={handleOnChange}
@@ -185,22 +206,6 @@ const FilesViewer = ({ filesQuery, files, onClose, onChange, viewerProps }) => {
               opener: file =>
                 navigate(
                   makeOnlyOfficeFileRoute(file.id, { driveId: file.driveId })
-                )
-            },
-            PdfViewer: {
-              isPdfEditorEnabled:
-                canEditPdfWithOnlyOffice || isPdfEditorEnabled(),
-              opener: file =>
-                navigate(
-                  canEditPdfWithOnlyOffice
-                    ? makeOnlyOfficeFileRoute(file.id, {
-                        driveId: file.driveId,
-                        fromPathname: location.pathname
-                      })
-                    : makePdfRoute(file.id, {
-                        driveId: file.driveId,
-                        fromPathname: location.pathname
-                      })
                 )
             },
             ...viewerComponentProps,
@@ -240,11 +245,7 @@ const FilesViewer = ({ filesQuery, files, onClose, onChange, viewerProps }) => {
                 />
               )}
           </ToolbarButtons>
-          <FooterActionButtons>
-            {!shouldHideSharingActions && <SharingButton />}
-            <ForwardOrDownloadButton variant="buttonIcon" />
-          </FooterActionButtons>
-        </Viewer>
+        </DriveFileViewer>
       </RemoveScroll>
     </RightClickFileMenu>
   )

@@ -150,9 +150,13 @@
     "create-cozy": "Create my Twake"
   },
   "Files": {
+    "pointer": {
+      "unavailable": "This document opens in Twake Docs, with a Twake Workplace account."
+    },
     "share": {
       "cta": "Share",
       "title": "Share",
+      "unavailable": "Sharing is unavailable for the moment. Nothing has been changed.",
       "details": {
         "title": "Sharing details",
         "createdAt": "On %{date}",
@@ -539,8 +543,13 @@
     "success": "%{smart_count} saved file |||| %{smart_count} saved files",
     "error": "Something went wrong. Please try again"
   },
+  "OpenInNewTabButton": {
+    "label": "Open in a new tab"
+  },
   "FileOpenerExternal": {
-    "fileNotFoundError": "Error: file not found"
+    "fileNotFoundError": "Error: file not found",
+    "unavailable": "This file is not available",
+    "unavailableReason": "It may have been moved or deleted, or you may no longer have access to it."
   },
   "TOS": {
     "updated": {
@@ -586,6 +595,7 @@
     }
   },
   "History": {
+    "loadError": "The history of this file could not be loaded.",
     "description": "The last 20 versions of your files are automatically kept. Select a version to download it.",
     "current_version": "Current version",
     "loading": "Loading...",
@@ -709,8 +719,7 @@
     "cancel": "No, not now"
   },
   "searchbar": {
-    "placeholder": "Search anything",
-    "empty": "No result has been found for the query “%{query}”"
+    "placeholder": "Search anything"
   },
   "button": {
     "back": "Back",
@@ -898,6 +907,7 @@
     }
   },
   "FilePicker": {
+    "retry": "Retry",
     "linkTitle": "Link for %{name}",
     "close": "Close",
     "recents": {

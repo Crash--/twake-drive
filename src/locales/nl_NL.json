@@ -96,6 +96,7 @@
   },
   "Files": {
     "share": {
+      "unavailable": "Delen is momenteel niet mogelijk. Er is niets gewijzigd.",
       "cta": "Delen",
       "title": "Delen",
       "details": {
@@ -428,7 +429,9 @@
     "error": "Er is iets misgegaan; probeer het opnieuw."
   },
   "FileOpenerExternal": {
-    "fileNotFoundError": "Fout: bestand niet gevonden"
+    "fileNotFoundError": "Fout: bestand niet gevonden",
+    "unavailable": "Dit bestand is niet beschikbaar",
+    "unavailableReason": "Het is mogelijk verplaatst of verwijderd, of u hebt er geen toegang meer toe."
   },
   "TOS": {
     "updated": {
@@ -472,6 +475,7 @@
     }
   },
   "History": {
+    "loadError": "De geschiedenis van dit bestand kon niet worden geladen.",
     "description": "De laatste 20 versies van je bestanden worden automatisch bewaard. Selecteer een versie om deze te downloaden.",
     "current_version": "Huidige versie",
     "loading": "Bezig met laden…",
@@ -579,8 +583,7 @@
     "cancel": "Nee, niet nu"
   },
   "searchbar": {
-    "placeholder": "Zoeken naar iets",
-    "empty": "Geen resultaten gevonden voor de zoekopdracht \"%{query}\""
+    "placeholder": "Zoeken naar iets"
   },
   "button": {
     "back": "Terug",
@@ -637,6 +640,7 @@
     "close": "Sluiten"
   },
   "FilePicker": {
+    "retry": "Opnieuw proberen",
     "footer": {
       "buttons": {
         "documents": "Selecteren"
@@ -651,5 +655,8 @@
   "RecentNoAccess": {
     "file_title": "Je hebt geen toegang meer tot dit bestand",
     "folder_title": "Je hebt geen toegang meer tot deze map"
+  },
+  "OpenInNewTabButton": {
+    "label": "Openen in een nieuw tabblad"
   }
 }

@@ -27,6 +27,9 @@
     "clearDirectory": "مسح مجلد البداية",
     "invalidDirectory": "اختر مجلدًا محليًا واحدًا. لا يمكن استخدام الملفات أو المجلدات البعيدة كمجلد البداية."
   },
+  "History": {
+    "loadError": "تعذّر تحميل سجل هذا الملف."
+  },
   "Excalidraw": {
     "createFileName": "رسم جديد"
   },
@@ -117,6 +120,7 @@
   },
   "Files": {
     "share": {
+      "unavailable": "المشاركة غير متاحة حاليًا. لم يتم تغيير أي شيء.",
       "cta": "شارك",
       "details": {
         "title": "تفاصيل المشاركة"
@@ -182,6 +186,7 @@
     "message": "تحميل"
   },
   "error": {
+    "open_file": "حدث خطأ ما أثناء فتح الملف.",
     "download_file": {
       "offline": "يتوجب أن تكون متصلا لتنزيل هذا الملف",
       "missing": "إنّ الملف مفقود"
@@ -293,6 +298,7 @@
     }
   },
   "FilePicker": {
+    "retry": "إعادة المحاولة",
     "footer": {
       "buttons": {
         "documents": "اختيار"
@@ -307,5 +313,12 @@
   "RecentNoAccess": {
     "file_title": "لم يعد لديك حق الوصول إلى هذا الملف",
     "folder_title": "لم يعد لديك حق الوصول إلى هذا المجلد"
+  },
+  "OpenInNewTabButton": {
+    "label": "فتح في علامة تبويب جديدة"
+  },
+  "FileOpenerExternal": {
+    "unavailable": "هذا الملف غير متاح",
+    "unavailableReason": "ربما تم نقله أو حذفه، أو لم يعد لديك حق الوصول إليه."
   }
 }

@@ -27,6 +27,9 @@
     "clearDirectory": "Wyczyść folder początkowy",
     "invalidDirectory": "Wybierz jeden lokalny folder. Pliki i foldery zdalne nie mogą być folderem początkowym."
   },
+  "History": {
+    "loadError": "Nie udało się wczytać historii tego pliku."
+  },
   "Excalidraw": {
     "createFileName": "Nowy rysunek"
   },
@@ -119,6 +122,7 @@
   },
   "Files": {
     "share": {
+      "unavailable": "Udostępnianie jest chwilowo niedostępne. Nic nie zostało zmienione.",
       "cta": "Udostępnij",
       "title": "Udostępnij",
       "details": {
@@ -138,8 +142,7 @@
     }
   },
   "searchbar": {
-    "placeholder": "Szukaj czegokolwiek",
-    "empty": "Brak wyników dla wyszukania \"%{query}\""
+    "placeholder": "Szukaj czegokolwiek"
   },
   "search": {
     "empty": {
@@ -238,6 +241,7 @@
     }
   },
   "FilePicker": {
+    "retry": "Spróbuj ponownie",
     "footer": {
       "buttons": {
         "documents": "Wybierz"
@@ -252,5 +256,15 @@
   "RecentNoAccess": {
     "file_title": "Nie masz już dostępu do tego pliku",
     "folder_title": "Nie masz już dostępu do tego folderu"
+  },
+  "OpenInNewTabButton": {
+    "label": "Otwórz w nowej karcie"
+  },
+  "error": {
+    "open_file": "Wystąpił błąd podczas otwierania pliku."
+  },
+  "FileOpenerExternal": {
+    "unavailable": "Ten plik jest niedostępny",
+    "unavailableReason": "Mógł zostać przeniesiony lub usunięty albo nie masz już do niego dostępu."
   }
 }

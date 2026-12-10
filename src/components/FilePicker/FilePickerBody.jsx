@@ -8,6 +8,7 @@ import { useBreakpoints } from 'cozy-ui/transpiled/react/providers/Breakpoints'
 import { useI18n } from 'twake-i18n'
 
 import { FilePickerSharingsContent } from './FilePickerSharingsContent'
+import MoveLocalFolderContent from './MoveLocalFolderContent'
 import {
   filePickerItemTypes,
   filePickerModes,
@@ -40,13 +41,16 @@ const filePickerContentPropTypes = {
     items: PropTypes.arrayOf(PropTypes.object),
     fetchStatus: PropTypes.string.isRequired,
     hasMore: PropTypes.bool,
+    nextPageKey: PropTypes.string,
     fetchMore: PropTypes.func,
     breadcrumbPath: PropTypes.array,
     isItemDisabled: PropTypes.func.isRequired,
     getItemDisabledReason: PropTypes.func,
     withFilePath: PropTypes.bool,
     isFetchingMore: PropTypes.bool,
+    isReady: PropTypes.bool,
     keepItemsOnError: PropTypes.bool,
+    onRetry: PropTypes.func,
     emptyMessageKey: PropTypes.string,
     errorMessageKey: PropTypes.string
   }).isRequired,
@@ -93,6 +97,8 @@ const CurrentFolderContent = ({
       fetchStatus={source.fetchStatus}
       hasMore={source.hasMore}
       fetchMore={source.fetchMore}
+      nextPageKey={source.nextPageKey}
+      onRetry={source.onRetry}
       isItemDisabled={source.isItemDisabled}
       getItemDisabledReason={source.getItemDisabledReason}
       beforeItems={beforeItems}
@@ -219,8 +225,9 @@ const FilePickerContent = props => {
   const { source, onReadyToUse } = props
   // The intent client must wait for committed content, including empty/error views.
   useEffect(() => {
-    if (source.fetchStatus !== 'loading') onReadyToUse?.()
-  }, [source.fetchStatus, onReadyToUse])
+    if (source.fetchStatus !== 'loading' && source.isReady !== false)
+      onReadyToUse?.()
+  }, [source.fetchStatus, source.isReady, onReadyToUse])
 
   return props.mode === filePickerModes.CURRENT_FOLDER ? (
     <CurrentFolderContent {...props} />
@@ -280,10 +287,7 @@ const LocalFolderContent = ({
     source.items
   ])
 
-  return renderFilePickerContent({
-    ...source,
-    items
-  })
+  return renderFilePickerContent({ ...source, items })
 }
 
 LocalFolderContent.propTypes = {
@@ -316,8 +320,11 @@ const SharedDriveFolderContent = ({
   isItemIncluded,
   renderFilePickerContent,
   additionalItems,
-  sortOrder
+  sortOrder,
+  reportPageErrors
 }) => {
+  const [autoFetching, setAutoFetching] = useState(false)
+  const [pageFetchFailed, setPageFetchFailed] = useState(false)
   const path = useBreadcrumbPath({
     currentFolderId: folderId,
     rootBreadcrumbPath,
@@ -326,6 +333,14 @@ const SharedDriveFolderContent = ({
   })
   const { sharedDriveResult, fetchStatus, hasMore, fetchMore } =
     useSharedDriveFolder({ driveId, folderId })
+  useEffect(() => {
+    setPageFetchFailed(false)
+  }, [sharedDriveResult])
+  const fetchNextPage = useCallback(async () => {
+    const result = await fetchMore()
+    if (reportPageErrors && result === false) setPageFetchFailed(true)
+    return result
+  }, [fetchMore, reportPageErrors])
   const items = useMemo(() => {
     const fetchedItems = (sharedDriveResult.included ?? []).map(item => ({
       ...item,
@@ -354,11 +369,35 @@ const SharedDriveFolderContent = ({
     sortOrder
   ])
 
+  const needsNextPage = reportPageErrors && items.length === 0 && hasMore
+  useEffect(() => {
+    if (
+      !needsNextPage ||
+      fetchStatus !== 'loaded' ||
+      autoFetching ||
+      pageFetchFailed
+    )
+      return
+    setAutoFetching(true)
+    const fetchNext = async () => {
+      await fetchNextPage()
+      setAutoFetching(false)
+    }
+    void fetchNext()
+  }, [needsNextPage, fetchStatus, autoFetching, pageFetchFailed, fetchNextPage])
+
+  const displayStatus = pageFetchFailed
+    ? 'failed'
+    : needsNextPage
+      ? 'loading'
+      : fetchStatus
+
   return renderFilePickerContent({
     items,
-    fetchStatus,
+    fetchStatus: displayStatus,
     hasMore,
-    fetchMore,
+    fetchMore: fetchNextPage,
+    onRetry: pageFetchFailed ? fetchNextPage : null,
     breadcrumbPath: path,
     isItemDisabled,
     getItemDisabledReason
@@ -375,6 +414,7 @@ SharedDriveFolderContent.propTypes = {
   getItemDisabledReason: PropTypes.func,
   isItemIncluded: PropTypes.func.isRequired,
   renderFilePickerContent: PropTypes.func.isRequired,
+  reportPageErrors: PropTypes.bool,
   additionalItems: PropTypes.arrayOf(PropTypes.object),
   sortOrder: PropTypes.shape({
     attribute: PropTypes.string.isRequired,
@@ -494,9 +534,16 @@ export const FilePickerBody = ({
     )
   }
 
+  const isMoveBrowser =
+    mode === filePickerModes.CURRENT_FOLDER &&
+    displayedTypes.includes(filePickerItemTypes.FOLDER) &&
+    displayedTypes.includes(filePickerItemTypes.FILE)
+
   if (driveId) {
     return (
       <SharedDriveFolderContent
+        key={`${driveId}/${folderId}`}
+        reportPageErrors={isMoveBrowser}
         driveId={driveId}
         folderId={folderId}
         displayedTypes={displayedTypes}
@@ -512,8 +559,12 @@ export const FilePickerBody = ({
     )
   }
 
+  const LocalContent = isMoveBrowser
+    ? MoveLocalFolderContent
+    : LocalFolderContent
   return (
-    <LocalFolderContent
+    <LocalContent
+      key={`${section}/${folderId}/${sortOrder.attribute}/${sortOrder.order}`}
       folderId={folderId}
       displayedTypes={displayedTypes}
       rootBreadcrumbPath={rootBreadcrumbPath}

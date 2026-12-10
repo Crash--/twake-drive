@@ -1,4 +1,4 @@
-import type { Page, Response } from '@playwright/test'
+import type { Page, Response, Route } from '@playwright/test'
 
 import { USERS, User } from './config'
 import { escapeRegExp, expect } from './fixtures'
@@ -20,17 +20,20 @@ interface ShareFolderOptions {
   /** Runs inside the folder before it is shared — seed content here so the
    * drive starts non-empty. */
   seed?: () => Promise<void>
+  /** Folder the new one goes in. Alice's root by default. */
+  parentId?: string
 }
 
-/** Alice creates a folder at her root, optionally seeds it, and shares it
- * with Bob from inside the folder via the toolbar Share button. */
+/** Alice creates a folder at her root or in `parentId`, optionally seeds it,
+ * and shares it with Bob from inside the folder via the toolbar Share button. */
 export async function createAndShareFolderWithBob(
   alicePage: Page,
   aliceDrive: DrivePage,
   folderName: string,
   opts: ShareFolderOptions = {}
 ): Promise<void> {
-  await alicePage.goto(`${USERS.alice.appUrl}/#/folder`)
+  const parentPath = opts.parentId ? `/${opts.parentId}` : ''
+  await alicePage.goto(`${USERS.alice.appUrl}/#/folder${parentPath}`)
   await aliceDrive.createFolder(folderName)
   await aliceDrive.openFolder(folderName)
 
@@ -114,6 +117,31 @@ function waitForDriveFolderContent(page: Page): Promise<Response> {
   })
 }
 
+/** Holds the sharings of the files, as on a slow network, until the returned
+ * function releases them: the views render before Drive knows the sharings. */
+export async function holdFileSharings(
+  page: Page
+): Promise<() => Promise<void>> {
+  const url = /\/sharings\/doctype\/io\.cozy\.files/
+  let release = (): void => undefined
+  const released = new Promise<void>(resolve => {
+    release = resolve
+  })
+  const held: Promise<void>[] = []
+  const hold = (route: Route): Promise<void> => {
+    // The request of a page reloaded since then is already gone
+    const continued = released.then(() => route.continue().catch(() => {}))
+    held.push(continued)
+    return continued
+  }
+  await page.route(url, hold)
+  return async () => {
+    release()
+    await Promise.all(held)
+    await page.unroute(url, hold)
+  }
+}
+
 /** Open a folder from inside the currently displayed shared drive. The
  * double-click only starts the navigation: the URL can point at the target
  * while the displayed folder still holds the parent's contents, so a write
@@ -165,15 +193,18 @@ export async function openOwnerFolder(
  */
 export async function createEditableLink(
   page: Page,
-  drive: DrivePage
+  drive: DrivePage,
+  fileName?: string
 ): Promise<string> {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
-  await drive.openShareModal()
+  const openShare = () =>
+    fileName ? drive.row(fileName).share() : drive.openShareModal()
+  await openShare()
   const link = new ShareByLinkPage(page)
   const url = await link.createLink()
   // The role of the link only shows once the modal reads it again
   await new ShareModalPage(page).dismiss()
-  await drive.openShareModal()
+  await openShare()
   await link.waitForLinkRow()
   await link.allowEditing()
   await new ShareModalPage(page).dismiss()

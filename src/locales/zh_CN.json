@@ -1,4 +1,9 @@
 {
+  "Files": {
+    "share": {
+      "unavailable": "暂时无法共享。未进行任何更改。"
+    }
+  },
   "FilePickerDemo": {
     "title": "File Picker 意图演示"
   },
@@ -26,6 +31,9 @@
     "chooseDirectory": "选择初始文件夹",
     "clearDirectory": "清除初始文件夹",
     "invalidDirectory": "请选择一个本地文件夹。文件和远程文件夹不能用作初始文件夹。"
+  },
+  "History": {
+    "loadError": "无法加载此文件的历史记录。"
   },
   "Excalidraw": {
     "createFileName": "新建绘图"
@@ -141,8 +149,7 @@
     "create-cozy": "创建我的 Twake"
   },
   "searchbar": {
-    "placeholder": "搜索任何内容",
-    "empty": "没有任何关于“%{query}”的内容"
+    "placeholder": "搜索任何内容"
   },
   "search": {
     "empty": {
@@ -241,6 +248,7 @@
     }
   },
   "FilePicker": {
+    "retry": "重试",
     "footer": {
       "buttons": {
         "documents": "选择"
@@ -255,5 +263,15 @@
   "RecentNoAccess": {
     "file_title": "您已无法访问此文件",
     "folder_title": "您已无法访问此文件夹"
+  },
+  "OpenInNewTabButton": {
+    "label": "在新标签页中打开"
+  },
+  "error": {
+    "open_file": "打开文件时出现问题。"
+  },
+  "FileOpenerExternal": {
+    "unavailable": "此文件不可用",
+    "unavailableReason": "文件可能已被移动或删除，或者您已无权访问。"
   }
 }

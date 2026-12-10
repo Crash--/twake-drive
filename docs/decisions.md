@@ -95,9 +95,232 @@ Categories: UX, UI, Product, Architecture, Infra, Tech.
 - Why: make the Drive convention explicit so reviews do not request the opposite based on the shared guidelines.
 - Scope: changed Twake Drive web code and its code reviews, not a repository-wide rewrite.
 
+## 2026-11-27, [UX] Open PDFs for reading before editing
+
+- Decision: opening a PDF shows the Drive viewer. Its Edit button opens OnlyOffice if PDF editing and Office writing are enabled on this device, otherwise the Drive PDF editor if enabled. Neither action is offered without write access. In a received drive this includes an accepted writable share of a subfolder containing the PDF, even when the enclosing drive is read-only; opening an editor is never used to probe for that permission.
+- Decided by: project owner, 2026-11-27.
+- Why: reading is the usual reason to open a PDF; an editor session should start only on request.
+- Scope: desktop, phone and tablet web, including shared and public files. Touch keeps its thumbnail and download; other Office documents and the native app are unchanged.
+
 ## 2026-11-30, [Tech] Keep review-only rules in REVIEW.md
 
 - Decision: `REVIEW.md` is the sole record of rules that only govern how reviewers assess changes or write remarks; repository decisions still go in `docs/decisions.md` even when they leave `AGENTS.md` unchanged.
 - Decided by: doubleface, in an agent session on 2026-11-30, accepting the intent of [JF-Cozy's review comment](https://github.com/linagora/twake-drive/pull/4505#discussion_r4737064340).
 - Why: avoid duplicating review rules without losing decisions that apply beyond the review itself.
 - Scope: Twake Drive web code reviews and the repository decision log.
+
+## 2026-11-27, [Architecture] The LOOKUP intent tells an app which files it stored
+
+- Decision: Drive serves a `LOOKUP` intent on `io.cozy.files`, with no interface: it takes 1 to 100 references with the rules of the UPLOAD intent and answers, for each id, `{ fileId }` of a file out of the trash that references it, or `null`. Nothing else about the file is given: no name, no folder, no path, so that a caller cannot walk up the folders of a file by asking again.
+- Decided by: Crash-- (CTO), 2026-11-27; reduced to the file id on 2026-11-30
+- Why: Twake Mail (web and Flutter) shows "See in Drive" on an attachment already saved without calling the Stack itself nor holding a permission on its references; Drive, which reads the files anyway, leaves out a file in the trash.
+- Scope: the LOOKUP intent (`docs/lookup-intent.md`); it replaces the reading of the references by the app in the UPLOAD decision of 2026-11-26.
+
+## 2026-11-27, [Security] The LOOKUP intent is open to every app
+
+- Decision: as every intent of Drive, `LOOKUP` answers any app, with no list of allowed origins.
+- Decided by: Crash-- (CTO), 2026-11-27
+- Why: an app learns about a file only if it knows the id of the item it comes from, and the answer goes to its own origin only; a list of origins would have to be kept per environment.
+- Scope: the LOOKUP intent.
+
+## 2026-12-01, [Architecture] A stale response may list a deleted version again
+
+- Decision: deleting a version of a drive file removes it from the `old_versions` relationship in the store and nothing more; a response read before the deletion and received after it may list the version again until the file is fetched anew, and deleting a version that no longer exists is a success.
+- Decided by: Erwan Guyader, in a session with an agent (Claude Code), 2026-12-01, on the reviews of [doubleface](https://github.com/linagora/twake-drive/pull/4648#discussion_r4695170299) and [OpenCode](https://github.com/linagora/twake-drive/pull/4648#issuecomment-7289103188)
+- Why: it takes a request on the same file in flight through the whole deletion, guarding against it means keeping deleted versions outside the store, and a second deletion clears the row.
+- Scope: desktop and mobile, the history of a file; the deletion of a version that no longer exists covers personal files too.
+
+## 2026-12-01, [Product] List the shortcuts of received sharings only in Sharings
+
+- Decision: My Drive, Recent, the viewers opened from them, the Move and Duplicate dialogs and the file picker do not list the `.url` shortcuts the stack creates for received sharings (`isSharingShortcut`); Sharings and its invitations keep them. Shortcuts created by the user stay listed.
+- Decided by: Anton Shepilov, in an agent session on 2026-12-01, [#4674](https://github.com/linagora/twake-drive/issues/4674).
+- Why: they are internal files that showed for a moment then disappeared; the document alone tells them apart, before the sharings are loaded.
+- Scope: Twake Drive web; search and the trash are unchanged.
+
+## 2026-12-01, [Tech] Test the helper that decides, not each view that calls it
+
+- Decision: sharing and shared-drive logic is covered by tests of the helper that decides (ownership, filtering, permissions), including the recipient side; a view that only calls it has no test for that call. The "Before opening a PR" list of `AGENTS.md` says so.
+- Decided by: JF-Cozy, [review comment](https://github.com/linagora/twake-drive/pull/4675#discussion_r4755832915)
+- Why: the previous wording read as one test per touched file, and led to tests that only checked that a view called the filter.
+- Scope: Twake Drive web code and its tests.
+
+## 2026-12-01, [Architecture] The search asks the stack behind a flag, and falls back on the local index
+
+- Decision: with `cozy.search.stack.enabled`, off by default, the search page asks the stack (`POST /files/search`); when the stack cannot answer, it searches the local index: a 404 stops asking the stack until the page is reloaded, any other error falls back for that search only.
+- Decided by: Anton Shepilov, in an agent session on 2026-12-01, [PR](https://github.com/linagora/twake-drive/pull/4609)
+- Why: an instance whose files are not indexed yet answers an empty list and not an error, so the flag stays off until its files are indexed; a 503 or a 500 can come from one failed request.
+- Scope: `useSearch`, `searchFilesOnStack`; cozy-search makes the same choice with DataProxy ([cozy-libs#3253](https://github.com/linagora/cozy-libs/pull/3253)); twake-drive-mobile keeps its own local index.
+
+## 2026-12-01, [Tech] A stack hit opens from the fields of the hit only
+
+- Decision: Drive builds the link of a stack hit only from its fields (`type`, `name`, `mime`, `dir_id`, `driveId`, `path`): a file named `.cozy-note` opens as a note, a note of a shared drive opens without the link back to its folder, and a Nextcloud entry opens as a shortcut.
+- Decided by: Anton Shepilov, in an agent session on 2026-12-01, [review](https://github.com/linagora/twake-drive/pull/4609#issuecomment-7306597375)
+- Why: the hits have no `metadata`, and reading each file would cost one request per hit; only a file named `.cozy-note` that is not a note opens in the wrong app.
+- Scope: `makeNormalizedStackHit`; the exact routes need new fields in the hits of cozy-stack.
+
+## 2026-12-01, [UX] Local move destinations list folders before files
+
+- Decision: the local destination list uses Drive’s separate folder and file queries and shows folders before disabled files in either sort direction, keeping the chosen sort within each group.
+- Decided by: Bobpodvalnyi (product owner), [#4485](https://github.com/linagora/twake-drive/pull/4485).
+- Why: only folders are destinations; reversing a mixed query’s sort by type would put files first.
+- Scope: desktop and mobile web, browsing local folders in the Move dialog and MOVE intent.
+
+## 2026-12-01, [UX] Shared-drive move destinations appear as pages load
+
+- Decision: the picker sorts the shared-drive items loaded so far with folders first and continues past fully filtered pages rather than treating them as an empty folder.
+- Decided by: doubleface, [#4485](https://github.com/linagora/twake-drive/pull/4485).
+- Why: users can browse without waiting for every page, even though a folder from a later page can appear above files already on screen.
+- Scope: desktop and mobile web, browsing shared drives in the Move dialog and MOVE intent.
+
+## 2026-12-02, [Tech] The search view input is the SearchBar of cozy-ui, with props twake-mui shares
+
+- Decision: the search view renders `SearchBar` from `cozy-ui/transpiled/react/SearchBar` instead of `InputGroup` and `legacy/Input`, with its own render; it only takes props twake-mui's `SearchBar` also has (`icon`, `value`, `placeholder`, `elevation`, `disabledFocus`, `componentsProps.inputBase`, `onChange`, `onSubmit`).
+- Decided by: JF-Cozy, in a session with an agent (Claude Code), 2026-12-02, [PR](https://github.com/linagora/twake-drive/pull/4683)
+- Why: twake-mui leaves `InputGroup` and `legacy/Input` out; `SearchBar` exists in both libraries and already draws the search input, which `TextField` does not.
+- Scope: desktop and mobile, the search view of Drive.
+
+## 2026-12-02, [Tech] Drive does not work around a cozy-ui gap that twake-mui already fixed
+
+- Decision: when twake-mui fixes a behaviour that cozy-ui still has (the 14px text of fields on touch screens, where iOS Safari zooms into the focused field: [twake-ui `1ced110`](https://github.com/linagora/twake-ui/commit/1ced110), [twake-ui#258](https://github.com/linagora/twake-ui/pull/258)), Drive adds no override of its own; the authors of the twake-mui fix backport it to cozy-ui.
+- Decided by: JF-Cozy, in a session with an agent (Claude Code), 2026-12-02, [PR](https://github.com/linagora/twake-drive/pull/4683)
+- Why: an override in Drive hides the gap from cozy-ui and has to be removed at the switch to twake-mui.
+- Scope: desktop and mobile, every Drive screen rendered with cozy-ui.
+
+## 2026-12-01, [Product] The OPEN intent shows a file in the Drive viewer
+
+- Decision: Drive serves the `OPEN` intent on `io.cozy.files` again: it takes `{ id }` and shows the file in the Drive viewer, full frame, in the calling app; closing the viewer ends the intent.
+- Decided by: Crash-- (CTO), 2026-12-01
+- Why: Twake Mail opens an attachment saved to Drive in place, instead of a new tab of Drive.
+- Scope: the OPEN intent (`docs/open-intent.md`).
+
+## 2026-12-01, [UX] The OPEN intent keeps the user in the calling app
+
+- Decision: in the `OPEN` intent, the viewer and the OnlyOffice editor offer "Open in a new tab", which opens the file in Drive; the editor shows no link to the rest of Drive, and leaving the sharing of the file, giving up a deleted file or destroying a file in the trash ends the intent. The editor offers no AI summary, whose paywall is a page of Drive, and a document shared from another instance opens in the viewer. The viewer keeps its share and download actions.
+- Decided by: Crash-- (CTO), 2026-12-01
+- Why: no link in the frame leads out of the calling app, and the user can still go to Drive on purpose. Loading the new version of a document changed elsewhere reloads the frame, which cancels the intent.
+- Scope: the OPEN intent (`docs/open-intent.md`).
+
+## 2026-12-03, [Tech] Components read the breakpoints with the useBreakpoints hook of cozy-ui
+
+- Decision: a component reads the breakpoints with the `useBreakpoints` hook from `cozy-ui/transpiled/react/providers/Breakpoints`, never through the `withBreakpoints` HOC, so the switch to twake-mui only rewrites the import.
+- Decided by: JF-Cozy, in a session with an agent (Claude Code), 2026-12-03, [PR](https://github.com/linagora/twake-drive/pull/4685)
+- Why: twake-mui leaves the `withBreakpoints` HOC out; `useBreakpoints` exists in both libraries.
+- Scope: desktop and mobile, every Drive component that reads the breakpoints.
+
+## 2026-12-03, [Tech] One inline style property is allowed as a last resort
+
+- Decision: a component may set one inline `style` property when no component prop, utility class or theme value gives it (`style={{ height: '2.25rem' }}`); two properties or more go to `makeStyles` or `styled`, and raw `sx` and raw MUI stay forbidden.
+- Decided by: JF-Cozy, in a session with an agent (Claude Code), 2026-12-03, [PR](https://github.com/linagora/twake-drive/pull/4687), to be confirmed by doubleface
+- Why: a single value missing from the design system does not justify a `makeStyles` or `styled` block.
+- Scope: desktop and mobile, every Drive component.
+
+## 2026-12-03, [Product] A move into or inside an owned shared drive never replaces a file
+
+- Decision: every move that starts or ends in a shared drive the user owns goes through the drive route of the stack, also from one folder of the drive to another; when a name is taken, the stack renames the moved file and both stay, in the root of the drive as in its subfolders. The move dialog, drag and drop and cut and paste follow the same rule.
+- Decided by: agent (session 9192153), to be confirmed by Crash-- (CTO), [#4669](https://github.com/linagora/twake-drive/pull/4669).
+- Why: replacing puts in the trash a file the other members of the drive work on; drag and drop replaced it in a subfolder and failed in the root.
+- Scope: Twake Drive web, the shared drives the user owns; moves between personal folders and into plain shares are unchanged.
+
+## 2026-12-03, [UI] The removed colour utilities give way to the Grey palette
+
+- Decision: the selected icon of the folder customizer takes `grey.300` instead of `u-bg-silver`; the external file opener takes `grey.A400` from 1024px and the paper background below, like the viewer it hosts, instead of `u-bg-charcoalGrey`.
+- Decided by: JF-Cozy, in a session with an agent (Claude Code), 2026-12-03, [PR](https://github.com/linagora/twake-drive/pull/4689), to be confirmed by Swann Maillard (design)
+- Why: twake-css drops the non-semantic colour utilities; the Grey palette is identical in cozy-ui and twake-css, so the switch to twake-mui keeps these colours.
+- Scope: desktop and mobile, the icon picker of the folder customizer and the external file opener.
+
+## 2026-12-07, [Tech] Components read the network state with useOnline from rooks
+
+- Decision: a component knows the browser is offline with `useOnline() === false`, `useOnline` coming from `rooks`, never with the `useBrowserOffline` hook of cozy-ui; `rooks` is a direct dependency pinned to `8.4.0`, the version cozy-ui and twake-mui depend on.
+- Decided by: JF-Cozy, in a session with an agent (Claude Code), 2026-12-07, [PR](https://github.com/linagora/twake-drive/pull/4694)
+- Why: twake-mui leaves `useBrowserOffline` out; rooks is already a dependency of cozy-ui and of twake-mui, so no hook has to be moved into Drive.
+- Scope: desktop and mobile, every Drive component that reads the network state.
+
+## 2026-12-07, [Tech] Stylesheets keep their breakpoint mixins and read z-index from CSS variables
+
+- Decision: Drive's `.styl` files take `small-screen`, `medium-screen` and `extra-large-screen` from `src/styles/breakpoints.styl`, owned by Drive with the same values as cozy-ui; a z-index of cozy-ui's scale is read from its CSS variable (`var(--zIndex-popover)`), never from the stylus partials of cozy-ui.
+- Decided by: JF-Cozy, in a session with an agent (Claude Code), 2026-12-07, [PR](https://github.com/linagora/twake-drive/pull/4696)
+- Why: the switch to twake-mui removes the cozy-ui stylus path; the mixins keep the media queries readable in one place, and the CSS variables can be mapped to the twake-mui scale at the switch.
+- Scope: desktop and mobile, every Drive stylesheet.
+
+## 2026-11-30, [Architecture] Use the same PDF write check in the viewer and editors for received drives
+
+- Decision: The viewer and both PDF editors use the same write check in a received drive. An accepted writable subfolder share can grant write access to its PDFs even when the drive is read-only. Recheck that access when sharing or the file’s location changes. For a classic shared folder, checking the shared root can only hide Edit in the viewer; it cannot grant access or change what the editor routes allow.
+- Decided by: doubleface, 2026-11-30.
+- Why: The viewer must not offer an edit that the editor will reject, or use a stale permission after a file moves out of a writable folder.
+- Scope: the web PDF viewer and editors. The native mobile client uses a separate sharing write-access policy and PDF preview; its behavior is unchanged.
+
+## 2026-12-04, [UX] Keep the Drive PDF editor outside the OPEN intent frame
+
+- Decision: the embedded PDF preview offers Edit only when OnlyOffice PDF editing is available and the user can write. To use the Drive PDF editor, open the file in Drive with the existing new-tab action.
+- Decided by: doubleface, 2026-12-04 ([#4667](https://github.com/linagora/twake-drive/pull/4667#discussion_r4798626370)).
+- Why: the intent router supports OnlyOffice, not the Drive PDF editor. An edit action must not take the user to an empty frame.
+- Scope: the web OPEN intent. The main Drive app, public shares and native mobile preview are unchanged.
+
+## 2026-12-04, [UX] Check the target PDF for write access on a public link
+
+- Decision: the PDF preview and both editors check the write grant on the target PDF rather than using the public page’s first rule. The viewer’s Edit action uses this check, including the Stack’s `tags` and `referenced_by` selectors on the PDF or a readable ancestor. The first rule still controls the non-PDF routes that already use it.
+- Decided by: agent, pending review ([#4667](https://github.com/linagora/twake-drive/pull/4667#discussion_r4798508753)).
+- Why: a public link can allow reading a folder and editing only some of its files. The same link should open the editor for those PDFs, including when resuming an edit, without treating other files as writable.
+- Scope: the web PDF viewer and editors for public links. Stack authorization and native mobile behavior are unchanged.
+
+## 2026-12-04, [UX] Open single-file shared drive PDFs from search without a parent folder
+
+- Decision: when a Stack search hit for a shared drive PDF has no visible parent path, open the drive’s root-file viewer and omit the parent link. PDFs in folder-based drives keep their folder route.
+- Decided by: agent, pending review ([#4667](https://github.com/linagora/twake-drive/pull/4667#discussion_r4798508764)).
+- Why: the Stack exposes the owner’s `dir_id` even for a single-file drive, but the recipient cannot browse that folder. The visible path includes the root folder’s name for files in folder-based drives.
+- Scope: web results from Stack search. The local search index and native mobile search are unchanged.
+
+## 2026-12-07, [Tech] Resolve public PDF write access before starting OnlyOffice
+
+- Decision: reuse a public PDF permission check for equivalent file metadata on the same public client. A rename triggers another check without interrupting editing if all other permission inputs are unchanged and the current grant does not depend on the PDF's name. Before starting OnlyOffice for a public PDF, wait for the initial check. An Edit request opens a writable session only if both the PDF grant and the Stack's editor configuration allow it.
+- Decided by: agent, pending review ([#4667](https://github.com/linagora/twake-drive/pull/4667)).
+- Why: the same query can deliver new copies of unchanged metadata. Treating each copy as a new file kept the permission check running and could start the editor in a temporary read-only mode. A rename should not discard the editor session when it cannot invalidate the checked grant.
+- Scope: public PDF routes in web Drive. Write grants and native mobile behavior are unchanged.
+
+## 2026-12-08, [UI] Colours twake-css does not carry give way to theme roles
+
+- Decision: Drive reads no cozy-ui colour variable that twake-css does not carry. The dropzone teaser and the counter avatar of the folder picker take the primary colour and its contrast text (`#297EF2` becomes `#0A84FF` in light); the sharing shortcut badge, on its fixed white background, takes `grey600` and `grey300`; the hover border of the file name field takes the disabled text colour; a failed row of the upload queue takes 12% of the error colour in both themes (unchanged in light, half the former 24% in dark).
+- Decided by: JF-Cozy, in a session with an agent (Claude Code), 2026-12-08, [PR](https://github.com/linagora/twake-drive/pull/4699)
+- Why: the switch to twake-mui only renames the variables both libraries share; `--dodgerBlue`, `--coolGrey`, `--silver`, `--hintTextColor` and `--errorBackground` have no twake-css counterpart, and `--errorColorLight` is unreadable under white text in dark.
+- Scope: desktop and mobile, the dropzone teaser, the folder picker header, the file thumbnails, the file name field and the upload queue.
+
+## 2026-12-09, [Tech] cozy-ui shadow variables stay until the switch to twake-mui
+
+- Decision: Drive keeps reading the cozy-ui shadow variables (`--shadowN`) until the switch to twake-mui, which renames them to `--twake-shadows-N`; they are not rewritten before with `Paper elevation` or the `u-elevation-*` classes.
+- Decided by: JF-Cozy, in a session with an agent (Claude Code), 2026-12-09, [PR](https://github.com/linagora/twake-drive/pull/4704)
+- Why: both libraries build the same ramp (in dark, only the 0.5px hairline differs: white 8% in twake-css, black 12% in cozy-ui), while `.u-elevation-1` renders differently in each (a fixed `0 4px 12px` shadow with a 1px border in cozy-ui, `--twake-shadows-1` in twake-css).
+- Scope: desktop and mobile, every shadow Drive styles by hand.
+
+## 2026-12-01, [Product] Put the pointer files behind drive.docs-v2.enabled
+
+- Decision: Drive reads the pointer files that apps declare in their manifest only with the flag `drive.docs-v2.enabled`. Without it, Drive reads no app catalog and treats a pointer as a plain file: no app link, no share through the app, no hand-over from the viewer, no creation entry.
+- Decided by: Crash-- (CTO), 2026-12-01.
+- Why: the Docs work ships in steps; with the flag off, Drive behaves as it did before.
+- Scope: desktop and mobile web, every entry point that reads the pointers of the apps.
+- Drive ignores malformed pointer declarations independently. A valid MIME still identifies the owning app for sharing when its open or create path is unusable. Navigation must stay under the configured HTTP(S) client URL, including its path prefix.
+- Pointer consumers observe the same app catalogue query. A mount during a catalogue load or refresh subscribes to its result instead of starting another load; a failure is reported through the shared query state.
+- Viewer arrows skip pointers even across page boundaries. Prefetch counts navigable files, while the folder query keeps its original pagination cursor.
+- Creating an app document targets the displayed folder, or the Drive root when mobile Recents or Sharings has no displayed folder.
+- Pointer sharing targets only the `SHARE` service of the app whose manifest declared the pointer. If that service is unavailable, Drive does not substitute another app handling the same MIME type.
+- Authenticated Drive links that open a pointer hand it over to its app, including `/file/:fileId`. A viewer displaying a nested action such as sharing stays in Drive, as does the embedded OPEN intent, which must be able to answer its caller.
+
+## 2026-12-08, [Architecture] Resolve pointer opening routes within the owning app
+
+- Decision: for a given MIME type, keep the sharing owner selected by the 2026-12-01 pointer decision. For opening, use the first usable route declared for that MIME by that owner. If none works, keep the Drive fallback.
+- Decided by: the project owner in the review of Drive #4676, 2026-12-08.
+- Why: a manifest can declare creation and opening separately. A declaration without a usable opening URL must not hide a later one or transfer the document to another app.
+- Scope: pointer opening from Drive links and viewers.
+
+## 2026-12-10, [UI] A Docs document shows the Twake Docs icon
+
+- Decision: with `drive.docs-v2.enabled`, a `.docs-note` file shows the Twake Docs icon (the icon of the `docsng` app, `public/twake-theme/docs-icon.svg` of linagora/twake-docs) instead of the La Suite Docs one, wherever Drive draws a file icon. Without the flag the icon stays the La Suite one.
+- Decided by: Crash-- (CTO), 2026-12-10.
+- Why: these files are documents of Twake Docs; `@linagora/twake-icons` has no Docs icon yet.
+- Scope: `getMimeTypeIcon`, so the file list and grid, the action menu, the folder picker and the sharing shortcuts. The create menu already shows the icon of the app from its manifest.
+
+## 2026-12-10, [Product] A Docs document Drive cannot open says where it opens
+
+- Decision: with `drive.docs-v2.enabled`, a `.docs-note` file that no installed app opens never links to the `docs` app of the instance. Its link stays on the page, and opening it shows "This document opens in Twake Docs, with a Twake Workplace account." A shared link to the file alone shows the same message instead of the viewer and its download. The viewer arrows skip it.
+- Decided by: agent, to be confirmed by Crash-- (CTO).
+- Why: a shared link cannot read the app catalog, so Drive does not know the route of the Docs app there, and the old fallback opened `<instance>-docs`, which serves nothing, or offered the empty pointer file. Building the Docs URL without the catalog would copy the flag name and the route of the `docsng` manifest into Drive.
+- Scope: `useFileLink`, `FileOpener`, `LightFileViewer`, `useBrowsableFiles`. The explicit download of a selected file is unchanged.

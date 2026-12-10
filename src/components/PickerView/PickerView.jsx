@@ -4,6 +4,7 @@ import React, { useEffect } from 'react'
 
 import Alert from 'cozy-ui/transpiled/react/Alert'
 import Box from 'cozy-ui/transpiled/react/Box'
+import Buttons from 'cozy-ui/transpiled/react/Buttons'
 import LinearProgress from 'cozy-ui/transpiled/react/LinearProgress'
 import ListItemSkeleton from 'cozy-ui/transpiled/react/Skeletons/ListItemSkeleton'
 import { useI18n } from 'twake-i18n'
@@ -44,6 +45,7 @@ function PickerViewItemsContent({
   viewType,
   hasMore,
   fetchMore,
+  nextPageKey,
   isFetchingMore,
   selectedItemIds,
   isItemDisabled,
@@ -78,6 +80,7 @@ function PickerViewItemsContent({
         onItemDoubleClick={onItemDoubleClick}
         onItemNavigate={onItemNavigate}
         fetchMore={hasMore ? fetchMore : null}
+        nextPageKey={nextPageKey}
         scrollerRef={scrollerRef}
         virtuosoRef={virtuosoRef}
         withFilePath={withFilePath}
@@ -92,6 +95,7 @@ PickerViewItemsContent.propTypes = {
   items: PropTypes.arrayOf(PropTypes.object).isRequired,
   hasMore: PropTypes.bool.isRequired,
   fetchMore: PropTypes.func,
+  nextPageKey: PropTypes.string,
   isFetchingMore: PropTypes.bool.isRequired,
   selectedItemIds: PropTypes.arrayOf(PropTypes.string).isRequired,
   isItemDisabled: PropTypes.func.isRequired,
@@ -112,8 +116,10 @@ function PickerViewContent({
   fetchStatus,
   hasMore,
   fetchMore,
+  nextPageKey,
   isFetchingMore,
   keepItemsOnError,
+  onRetry,
   errorMessageKey,
   withFilePath,
   selectedItemIds,
@@ -132,24 +138,18 @@ function PickerViewContent({
 }) {
   const { t } = useI18n()
   const hasItems = items.length > 0
-  const shouldShowSourceError =
-    ['error', 'failed'].includes(fetchStatus) &&
-    (!hasItems || !keepItemsOnError)
+  const hasSourceError = ['error', 'failed'].includes(fetchStatus)
+  const hasRetry = onRetry !== null
+  const showErrorInsteadOfRows =
+    hasSourceError && (!hasItems || (!keepItemsOnError && !hasRetry))
+  const isSourceErrorShown =
+    !isSectionChanging && hasSourceError && (showErrorInsteadOfRows || hasRetry)
 
   return (
     <>
       <PickerViewErrorMessage error={error} />
-      {isSectionChanging ? null : shouldShowSourceError ? (
-        <>
-          {beforeItems}
-          <Alert
-            severity="error"
-            data-testid="file-picker-source-error"
-            className="u-mt-1 u-mh-1"
-          >
-            {t(errorMessageKey)}
-          </Alert>
-        </>
+      {isSectionChanging ? null : showErrorInsteadOfRows ? (
+        beforeItems
       ) : fetchStatus === 'loading' && !isFetchingMore ? (
         <Box
           px={3}
@@ -170,8 +170,9 @@ function PickerViewContent({
         <PickerViewItemsContent
           viewType={viewType}
           items={items}
-          hasMore={hasMore}
+          hasMore={hasMore && !hasRetry}
           fetchMore={fetchMore}
+          nextPageKey={nextPageKey}
           isFetchingMore={isFetchingMore}
           selectedItemIds={selectedItemIds}
           isItemDisabled={isItemDisabled}
@@ -186,6 +187,24 @@ function PickerViewContent({
           scrollerRef={scrollerRef}
         />
       )}
+      {isSourceErrorShown && (
+        <Alert
+          severity="error"
+          data-testid="file-picker-source-error"
+          className="u-mt-1 u-mh-1"
+          action={
+            hasRetry ? (
+              <Buttons
+                variant="text"
+                label={t('FilePicker.retry')}
+                onClick={onRetry}
+              />
+            ) : null
+          }
+        >
+          {t(errorMessageKey)}
+        </Alert>
+      )}
     </>
   )
 }
@@ -196,8 +215,10 @@ PickerViewContent.propTypes = {
   fetchStatus: PropTypes.string.isRequired,
   hasMore: PropTypes.bool.isRequired,
   fetchMore: PropTypes.func,
+  nextPageKey: PropTypes.string,
   isFetchingMore: PropTypes.bool.isRequired,
   keepItemsOnError: PropTypes.bool.isRequired,
+  onRetry: PropTypes.func,
   errorMessageKey: PropTypes.string.isRequired,
   withFilePath: PropTypes.bool.isRequired,
   selectedItemIds: PropTypes.arrayOf(PropTypes.string).isRequired,
@@ -223,8 +244,10 @@ export const PickerView = ({
   fetchStatus = 'loaded',
   hasMore = false,
   fetchMore = null,
+  nextPageKey = null,
   isFetchingMore = false,
   keepItemsOnError = false,
+  onRetry = null,
   errorMessageKey = 'error.open_folder',
   withFilePath = false,
   selectedItemIds = [],
@@ -274,8 +297,10 @@ export const PickerView = ({
         fetchStatus={fetchStatus}
         hasMore={hasMore}
         fetchMore={fetchMore}
+        nextPageKey={nextPageKey}
         isFetchingMore={isFetchingMore}
         keepItemsOnError={keepItemsOnError}
+        onRetry={onRetry}
         errorMessageKey={errorMessageKey}
         withFilePath={withFilePath}
         selectedItemIds={selectedItemIds}
@@ -305,8 +330,10 @@ PickerView.propTypes = {
   fetchStatus: PropTypes.string,
   hasMore: PropTypes.bool,
   fetchMore: PropTypes.func,
+  nextPageKey: PropTypes.string,
   isFetchingMore: PropTypes.bool,
   keepItemsOnError: PropTypes.bool,
+  onRetry: PropTypes.func,
   errorMessageKey: PropTypes.string,
   withFilePath: PropTypes.bool,
   selectedItemIds: PropTypes.arrayOf(PropTypes.string),

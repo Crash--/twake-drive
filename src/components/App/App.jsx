@@ -7,25 +7,22 @@ import { Provider } from 'react-redux'
 import { BarProvider } from 'cozy-bar'
 import flag from 'cozy-flags'
 import { WebviewIntentProvider } from 'cozy-intent'
-import { useBreakpoints } from 'cozy-ui/transpiled/react/providers/Breakpoints'
 
 import MoveValidationModals from '@/components/MoveValidationModals'
 import PushBannerProvider from '@/components/PushBanner/PushBannerProvider'
 import ClipboardProvider from '@/contexts/ClipboardProvider'
 import { AcceptingSharingProvider } from '@/lib/AcceptingSharingContext'
 import DriveProvider from '@/lib/DriveProvider'
+import { LoadedSharingProvider } from '@/lib/LoadedSharingContext'
 import { ModalContextProvider } from '@/lib/ModalContext'
 import { ViewSwitcherContextProvider } from '@/lib/ViewSwitcherContext'
 import { PublicProvider } from '@/modules/public/PublicProvider'
 import { onFileUploaded } from '@/modules/views/Upload/UploadUtils'
 
 const Providers = ({ children }) => {
-  const { isMobile } = useBreakpoints()
-
-  const [DnDProvider, dnDProviderProps] =
-    flag('drive.virtualization.enabled') && !isMobile
-      ? [DndProvider, { backend: HTML5Backend }]
-      : [Fragment, {}]
+  const [DnDProvider, dnDProviderProps] = flag('drive.virtualization.enabled')
+    ? [DndProvider, { backend: HTML5Backend }]
+    : [Fragment, {}]
 
   return (
     <BarProvider>
@@ -58,7 +55,9 @@ const App = ({ isPublic, store, client, lang, polyglot, children }) => {
       <PublicProvider isPublic={isPublic}>
         <Provider store={store}>
           <DriveProvider client={client} lang={lang} polyglot={polyglot}>
-            <Providers>{children}</Providers>
+            <LoadedSharingProvider>
+              <Providers>{children}</Providers>
+            </LoadedSharingProvider>
           </DriveProvider>
         </Provider>
       </PublicProvider>

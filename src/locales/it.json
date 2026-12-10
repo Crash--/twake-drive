@@ -151,6 +151,7 @@
   },
   "Files": {
     "share": {
+      "unavailable": "Al momento non è possibile condividere. Non è stato modificato nulla.",
       "cta": "Condividi",
       "title": "Condividi",
       "details": {
@@ -540,7 +541,9 @@
     "error": "Si è verificato un problema. Riprova"
   },
   "FileOpenerExternal": {
-    "fileNotFoundError": "Errore: file non trovato"
+    "fileNotFoundError": "Errore: file non trovato",
+    "unavailable": "Questo file non è disponibile",
+    "unavailableReason": "Potrebbe essere stato spostato o eliminato, oppure non hai più accesso."
   },
   "TOS": {
     "updated": {
@@ -586,6 +589,7 @@
     }
   },
   "History": {
+    "loadError": "Impossibile caricare la cronologia di questo file.",
     "description": "Le ultime 20 versioni dei tuoi file vengono conservate automaticamente. Seleziona una versione per scaricarla.",
     "current_version": "Versione corrente",
     "loading": "Caricamento...",
@@ -709,8 +713,7 @@
     "cancel": "No, non ora"
   },
   "searchbar": {
-    "placeholder": "Cerca",
-    "empty": "Nessun risultato trovato per la richiesta “%{query}”"
+    "placeholder": "Cerca"
   },
   "button": {
     "back": "Indietro",
@@ -898,6 +901,7 @@
     }
   },
   "FilePicker": {
+    "retry": "Riprova",
     "linkTitle": "Link per %{name}",
     "close": "Chiudi",
     "recents": {
@@ -933,5 +937,8 @@
       "CONSTRAINT_VIOLATION": "Gli elementi selezionati non soddisfano i requisiti per questa azione.",
       "DOCUMENTS_FAILED": "Impossibile recuperare i documenti selezionati e i relativi percorsi."
     }
+  },
+  "OpenInNewTabButton": {
+    "label": "Apri in una nuova scheda"
   }
 }
