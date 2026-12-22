@@ -1,8 +1,7 @@
-import React, { useMemo, useRef, useState } from 'react'
+import React, { useMemo, useRef } from 'react'
 import { useSelector } from 'react-redux'
 
 import { useClient } from 'cozy-client'
-import { useSharingContext } from 'cozy-sharing'
 import { useAlert } from 'cozy-ui/transpiled/react/providers/Alert'
 import { useI18n } from 'twake-i18n'
 
@@ -11,6 +10,7 @@ import Grid from './Grid'
 import { useSortedRows } from './useSortedRows'
 
 import { useShiftSelection } from '@/hooks/useShiftSelection'
+import { useFetchLoadedSharingContext } from '@/lib/LoadedSharingContext'
 import { useViewSwitcherContext } from '@/lib/ViewSwitcherContext'
 import { isTypingNewFolderName } from '@/modules/filelist/duck'
 import { useCancelable } from '@/modules/move/hooks/useCancelable'
@@ -19,10 +19,10 @@ import SelectionBar from '@/modules/selection/SelectionBar'
 import { useSelectionContext } from '@/modules/selection/SelectionProvider'
 import Table from '@/modules/views/Folder/virtualized/Table'
 import { makeRows, onDrop } from '@/modules/views/Folder/virtualized/helpers'
+import { useSpaceScrollElement } from '@/modules/views/Space/useWatchSpaceScroll'
 
 const FolderViewBodyContent = ({
   currentFolderId,
-  displayedFolder,
   actions,
   columns,
   queryResults,
@@ -40,7 +40,7 @@ const FolderViewBodyContent = ({
   // Stores the actual scroll container HTMLElement from virtuoso's scrollerRef callback.
   // This is needed because virtuosoRef.current only exposes the handle API (scrollTo, scrollBy, etc.),
   // not the DOM element required for RectangularSelection's auto-scroll functionality.
-  const [scrollElement, setScrollElement] = useState(null)
+  const [scrollElement, setScrollElement] = useSpaceScrollElement()
   // Ref to store the virtuoso imperative handle (scrollTo, scrollToIndex, etc.).
   // Note: This is a plain ref and does not trigger re-renders on assignment.
   // Consumers should access virtuosoRef.current when needed (e.g., in effects
@@ -50,7 +50,7 @@ const FolderViewBodyContent = ({
   const client = useClient()
 
   const { selectAll, selectedItems } = useSelectionContext()
-  const { sharedPaths } = useSharingContext()
+  const fetchLoadedSharingContext = useFetchLoadedSharingContext()
   const { registerCancelable } = useCancelable()
   const { showAlert } = useAlert()
   const { viewType } = useViewSwitcherContext()
@@ -96,10 +96,9 @@ const FolderViewBodyContent = ({
         showAlert,
         selectAll,
         registerCancelable,
-        sharedPaths,
+        fetchLoadedSharingContext,
         t,
-        refreshFolderContent,
-        displayedFolder
+        refreshFolderContent
       })
     }),
     [
@@ -108,10 +107,9 @@ const FolderViewBodyContent = ({
       showAlert,
       selectAll,
       registerCancelable,
-      sharedPaths,
+      fetchLoadedSharingContext,
       t,
-      refreshFolderContent,
-      displayedFolder
+      refreshFolderContent
     ]
   )
 

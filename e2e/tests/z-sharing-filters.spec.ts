@@ -48,15 +48,15 @@ test.describe.serial('Filtered federated re-sharing', () => {
 
     await charliePage.goto(`${USERS.charlie.appUrl}/#/sharings/with-me`)
     await expect(charlieDrive.sharingsFilters).toBeVisible()
-    await expect(charlieDrive.row(FOLDER_NAME).cell).toHaveCount(0)
+    await charlieDrive.row(FOLDER_NAME).waitHidden()
     await charlieDrive.markDocument(DOCUMENT_MARKER)
 
     await bobDrive.filterByFolders()
 
     await expect(bobPage).toHaveURL(/#\/sharings\/with-me\?f\.type=directory$/)
     await expect(bobDrive.selectedFoldersFilter).toBeVisible()
-    await expect(bobDrive.row(FOLDER_NAME).cell).toBeVisible()
-    await expect(bobDrive.row(DOCUMENT_NAME).cell).toHaveCount(0)
+    await bobDrive.row(FOLDER_NAME).waitVisible()
+    await bobDrive.row(DOCUMENT_NAME).waitHidden()
 
     const shareModal = await bobDrive.row(FOLDER_NAME).share()
     await expect(bobPage).toHaveURL(
@@ -67,12 +67,10 @@ test.describe.serial('Filtered federated re-sharing', () => {
 
     await expect(bobPage).toHaveURL(/#\/sharings\/with-me\?f\.type=directory$/)
     await expect(bobDrive.selectedFoldersFilter).toBeVisible()
-    await expect(bobDrive.row(FOLDER_NAME).cell).toBeVisible()
-    await expect(bobDrive.row(DOCUMENT_NAME).cell).toHaveCount(0)
+    await bobDrive.row(FOLDER_NAME).waitVisible()
+    await bobDrive.row(DOCUMENT_NAME).waitHidden()
 
-    await expect(charlieDrive.row(FOLDER_NAME).cell).toBeVisible({
-      timeout: 30_000
-    })
+    await charlieDrive.row(FOLDER_NAME).waitVisible({ timeout: 30_000 })
     await expect(charliePage).toHaveURL(/#\/sharings\/with-me$/)
     await expect(charlieDrive.markedDocument(DOCUMENT_MARKER)).toHaveCount(1)
   })

@@ -150,9 +150,13 @@
     "create-cozy": "Créer mon Twake"
   },
   "Files": {
+    "pointer": {
+      "unavailable": "Ce document s’ouvre dans Twake Docs, avec un compte Twake Workplace."
+    },
     "share": {
       "cta": "Partager",
       "title": "Partager",
+      "unavailable": "Le partage est indisponible pour le moment. Rien n'a été modifié.",
       "details": {
         "title": "Détails du partage",
         "createdAt": "Depuis le %{date}",
@@ -539,8 +543,13 @@
     "success": "%{smart_count} fichier enregistré |||| %{smart_count} fichiers enregistrés",
     "error": "Une erreur s'est produite. Merci de recommencer. "
   },
+  "OpenInNewTabButton": {
+    "label": "Ouvrir dans un nouvel onglet"
+  },
   "FileOpenerExternal": {
-    "fileNotFoundError": "Erreur : fichier non trouvé"
+    "fileNotFoundError": "Erreur : fichier non trouvé",
+    "unavailable": "Ce fichier n'est pas disponible",
+    "unavailableReason": "Il a peut-être été déplacé ou supprimé, ou vous n'y avez plus accès."
   },
   "TOS": {
     "updated": {
@@ -586,6 +595,7 @@
     }
   },
   "History": {
+    "loadError": "L'historique de ce fichier n'a pas pu être chargé.",
     "description": "Les 20 dernières versions de vos fichiers sont conservées automatiquement. Sélectionnez une version pour la télécharger.",
     "current_version": "Version actuelle",
     "loading": "Chargement...",
@@ -709,8 +719,7 @@
     "cancel": "Non, pas maintenant"
   },
   "searchbar": {
-    "placeholder": "Rechercher",
-    "empty": "Aucun résultat trouvé pour la requête \"%{query}\""
+    "placeholder": "Rechercher"
   },
   "button": {
     "back": "Retour",
@@ -898,6 +907,7 @@
     }
   },
   "FilePicker": {
+    "retry": "Réessayer",
     "linkTitle": "Lien pour %{name}",
     "close": "Fermer",
     "recents": {

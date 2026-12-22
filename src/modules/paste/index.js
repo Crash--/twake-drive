@@ -1,3 +1,4 @@
+import { fetchPolicies } from 'cozy-client'
 import {
   isFile,
   copy,
@@ -13,7 +14,7 @@ import logger from '@/lib/logger'
 import { joinPath } from '@/lib/path'
 import { hasOneOfEntriesShared } from '@/modules/move/helpers'
 import { computeNextcloudFolderQueryId } from '@/modules/nextcloud/helpers'
-import { buildSharedDriveIdQuery } from '@/queries'
+import { buildFolderByPathQuery, buildSharedDriveIdQuery } from '@/queries'
 
 /**
  * Executes move or copy operations for shared drive files/folders.
@@ -71,26 +72,110 @@ const getDriveInstance = async (client, doc) => {
 }
 
 /**
+ * Makes the lookup that adds the drive context to a file or folder inside a
+ * shared drive the user owns. My Drive omits driveId there, but crossing the
+ * drive boundary requires the shared-drive move API. The lookup remembers the
+ * folders it fetched: make one per move operation.
+ *
+ * @param {CozyClient} client - The cozy client instance
+ * @param {Object} sharingContext - The cozy-sharing context
+ * @returns {(item: import('@/components/FolderPicker/types').File, path: string) => Promise<import('@/components/FolderPicker/types').File>} Returns the item, with driveId when the path is in an owned drive
+ */
+export const makeOwnedDriveLookup = (client, sharingContext) => {
+  const folders = new Map()
+  const fetchFolder = path => {
+    if (!folders.has(path)) {
+      const folder = fetchFolderByPath(client, path).catch(error => {
+        folders.delete(path)
+        throw error
+      })
+      folders.set(path, folder)
+    }
+    return folders.get(path)
+  }
+
+  const findOwnedDrive = async (item, path) => {
+    // A plain share can sit inside a drive: try the deepest shared folder first
+    const sharedAncestors = (sharingContext?.sharedPaths ?? [])
+      .filter(sharedPath => path.startsWith(`${sharedPath}/`))
+      .sort((a, b) => b.length - a.length)
+    for (const sharedPath of sharedAncestors) {
+      const root =
+        sharedPath === item.path ? item : await fetchFolder(sharedPath)
+      const sharing = root && sharingContext.getSharingForSelf(root._id)
+      if (sharing?.attributes?.drive && sharing.attributes.owner) return sharing
+    }
+    return null
+  }
+
+  return async (item, path) => {
+    // The path of a Nextcloud item can match the one of a local folder
+    if (item.driveId || !path || isNextcloudItem(item)) return item
+    const sharing = await findOwnedDrive(item, path)
+    if (!sharing) return item
+    return {
+      ...item,
+      driveId: sharing.id,
+      cozyMetadata: {
+        ...item.cozyMetadata,
+        createdOn: client.getStackClient().uri
+      }
+    }
+  }
+}
+
+class MoveCancelledError extends Error {
+  constructor() {
+    super('Move cancelled by user')
+  }
+}
+
+const isNextcloudItem = item => item._type === NEXTCLOUD_FILE_ID
+
+const fetchFolderByPath = async (client, path) => {
+  const query = buildFolderByPathQuery(path)
+  const result = await client.fetchQueryAndGetFromState({
+    definition: query.definition(),
+    options: {
+      ...query.options,
+      fetchPolicy: fetchPolicies.olderThan(0)
+    }
+  })
+  return result.data?.[0] ?? null
+}
+
+/**
  * Executes a move operation for files or folders.
  * Automatically detects if it's a shared drive operation and uses the appropriate API.
  *
  * @param {CozyClient} client - The cozy client instance
  * @param {import('@/components/FolderPicker/types').File} entry - The file or folder to move
- * @param {import('@/components/FolderPicker/types').File} sourceDirectory - The source directory containing the entry
  * @param {import('@/components/FolderPicker/types').File} destDirectory - The destination directory
- * @param {boolean} [force=false] - Whether to force the move operation
+ * @param {Object} [options={}] - Additional options
+ * @param {boolean} [options.force=false] - Whether to replace an item of the same name. A move that involves a shared drive keeps both instead: the stack renames the moved one
+ * @param {Function} [options.findOwnedDrive] - A lookup of makeOwnedDriveLookup, to detect the shared drives the user owns
  * @returns {Promise<Object>} The result of the move operation
  */
 export const executeMove = async (
   client,
   entry,
-  sourceDirectory,
   destDirectory,
-  force = false
+  { force = false, findOwnedDrive = null } = {}
 ) => {
-  const isSharedDriveOperation = entry.driveId || destDirectory.driveId
-  if (isSharedDriveOperation) {
-    return await executeSharedDriveMoveOrCopy(client, entry, destDirectory)
+  if (!isNextcloudItem(entry) && !isNextcloudItem(destDirectory)) {
+    const source = findOwnedDrive
+      ? await findOwnedDrive(entry, entry.path)
+      : entry
+    const destination =
+      findOwnedDrive && destDirectory.path
+        ? await findOwnedDrive(
+            destDirectory,
+            joinPath(destDirectory.path, entry.name)
+          )
+        : destDirectory
+    if (source.driveId || destination.driveId) {
+      return await executeSharedDriveMoveOrCopy(client, source, destination)
+    }
   }
   return await move(client, entry, destDirectory, {
     force
@@ -104,7 +189,6 @@ export const executeMove = async (
  * @param {CozyClient} client - The cozy client instance
  * @param {Array<import('@/components/FolderPicker/types').File>} files - Array of files/folders to paste
  * @param {string | null} operation - The paste operation ('copy' or 'cut')
- * @param {import('@/components/FolderPicker/types').File} sourceDirectory - The source directory containing the files
  * @param {import('@/components/FolderPicker/types').File} targetFolder - The target folder for the paste operation
  * @param {Object} [options={}] - Additional options
  * @param {Function} [options.showAlert] - Function to show user alerts
@@ -118,7 +202,6 @@ export const handlePasteOperation = async (
   client,
   files,
   operation,
-  sourceDirectory,
   targetFolder,
   options = {}
 ) => {
@@ -140,6 +223,7 @@ export const handlePasteOperation = async (
   const isCutOperation = operation === 'cut'
 
   let hasValidatedMove = false
+  const findOwnedDrive = makeOwnedDriveLookup(client, sharingContext)
 
   for (const file of processedFiles) {
     try {
@@ -162,10 +246,10 @@ export const handlePasteOperation = async (
         const result = await handleMoveWithValidation(
           client,
           file,
-          sourceDirectory,
           targetFolder,
           {
             sharingContext: shouldValidateMove ? sharingContext : null,
+            findOwnedDrive,
             showMoveValidationModal: shouldValidateMove
               ? options.showMoveValidationModal
               : null
@@ -174,6 +258,19 @@ export const handlePasteOperation = async (
         results.push({ success: true, file: result, operation: 'move' })
       }
     } catch (error) {
+      if (error instanceof MoveCancelledError) {
+        // One confirmation covers all the files
+        const cancelledFiles = processedFiles.slice(results.length)
+        return [
+          ...results,
+          ...cancelledFiles.map(cancelledFile => ({
+            success: false,
+            file: cancelledFile,
+            error,
+            operation
+          }))
+        ]
+      }
       results.push({ success: false, file, error, operation })
     }
   }
@@ -233,7 +330,7 @@ const handleDuplicateWithValidation = async (
  * @param {import('@/components/FolderPicker/types').File} file - File to move
  * @param {import('@/components/FolderPicker/types').File} targetFolder - Target folder
  * @param {CozyClient} client - Cozy client instance
- * @param {import('@/components/FolderPicker/types').File} sourceDirectory - Source directory
+ * @param {Function} findOwnedDrive - Lookup of the shared drives the user owns
  * @returns {Promise<Object>} Promise that resolves with move result
  */
 const createMoveWithConfirmation = (
@@ -242,25 +339,27 @@ const createMoveWithConfirmation = (
   file,
   targetFolder,
   client,
-  sourceDirectory
+  findOwnedDrive
 ) => {
   return new Promise((resolve, reject) => {
+    let isConfirmed = false
     const executeConfirmedMove = async () => {
+      isConfirmed = true
       try {
-        const result = await executeMove(
-          client,
-          file,
-          sourceDirectory,
-          targetFolder,
-          true
-        )
+        const result = await executeMove(client, file, targetFolder, {
+          force: true,
+          findOwnedDrive
+        })
         resolve(result)
       } catch (error) {
         reject(error)
       }
     }
 
-    const cancelMove = () => reject(new Error('Move cancelled by user'))
+    // Escape can close the confirmation while the confirmed move runs
+    const cancelMove = () => {
+      if (!isConfirmed) reject(new MoveCancelledError())
+    }
 
     showMoveValidationModal(
       modalType,
@@ -314,7 +413,7 @@ const analyzeSharingContext = (file, targetFolder, sharingContext) => {
  * @param {Object} sharingContext - Sharing context
  * @param {Function} showMoveValidationModal - Modal function
  * @param {CozyClient} client - Cozy client
- * @param {import('@/components/FolderPicker/types').File} sourceDirectory - Source directory
+ * @param {Function} findOwnedDrive - Lookup of the shared drives the user owns
  * @returns {Promise<Object>|null} Move result or null if no validation needed
  */
 const handleSharingValidation = async (
@@ -323,7 +422,7 @@ const handleSharingValidation = async (
   sharingContext,
   showMoveValidationModal,
   client,
-  sourceDirectory
+  findOwnedDrive
 ) => {
   const { getSharedParentPath, hasSharedParent, byDocId } = sharingContext
 
@@ -356,7 +455,7 @@ const handleSharingValidation = async (
         file,
         targetFolder,
         client,
-        sourceDirectory
+        findOwnedDrive
       )
     }
 
@@ -367,7 +466,7 @@ const handleSharingValidation = async (
         file,
         targetFolder,
         client,
-        sourceDirectory
+        findOwnedDrive
       )
     }
 
@@ -378,7 +477,7 @@ const handleSharingValidation = async (
         file,
         targetFolder,
         client,
-        sourceDirectory
+        findOwnedDrive
       )
     }
   } catch (error) {
@@ -431,21 +530,20 @@ const handleNextcloudRefresh = (client, file, targetFolder) => {
  *
  * @param {CozyClient} client - The cozy client instance
  * @param {import('@/components/FolderPicker/types').File} file - The file or folder to move
- * @param {import('@/components/FolderPicker/types').File} sourceDirectory - The source directory containing the file
  * @param {import('@/components/FolderPicker/types').File} targetFolder - The target folder for the move
  * @param {Object} [options={}] - Additional options
  * @param {Object} [options.sharingContext] - Sharing context for validation
+ * @param {Function} [options.findOwnedDrive] - Lookup of the shared drives the user owns
  * @param {Function} [options.showMoveValidationModal] - Function to show move validation modals
  * @returns {Promise<Object>} The moved file/folder object
  */
 const handleMoveWithValidation = async (
   client,
   file,
-  sourceDirectory,
   targetFolder,
   options = {}
 ) => {
-  const { sharingContext, showMoveValidationModal } = options
+  const { sharingContext, findOwnedDrive, showMoveValidationModal } = options
 
   const canValidateSharing =
     sharingContext &&
@@ -460,7 +558,7 @@ const handleMoveWithValidation = async (
       sharingContext,
       showMoveValidationModal,
       client,
-      sourceDirectory
+      findOwnedDrive
     )
 
     if (validationResult !== null) {
@@ -470,7 +568,9 @@ const handleMoveWithValidation = async (
 
   await handleFileRename(client, file)
 
-  const result = await executeMove(client, file, sourceDirectory, targetFolder)
+  const result = await executeMove(client, file, targetFolder, {
+    findOwnedDrive
+  })
 
   handleNextcloudRefresh(client, file, targetFolder)
 

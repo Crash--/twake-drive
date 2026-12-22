@@ -1,4 +1,9 @@
 {
+  "Files": {
+    "share": {
+      "unavailable": "Delen is momenteel niet mogelijk. Er is niets gewijzigd."
+    }
+  },
   "FilePickerDemo": {
     "title": "File Picker-intentdemo"
   },
@@ -26,6 +31,9 @@
     "chooseDirectory": "Startmap kiezen",
     "clearDirectory": "Startmap wissen",
     "invalidDirectory": "Kies één lokale map. Bestanden en externe mappen kunnen niet als startmap worden gebruikt."
+  },
+  "History": {
+    "loadError": "De geschiedenis van dit bestand kon niet worden geladen."
   },
   "Excalidraw": {
     "createFileName": "Nieuwe tekening"
@@ -143,6 +151,7 @@
     "title": "Er staan geen bestanden in deze map."
   },
   "error": {
+    "open_file": "Er is iets misgegaan bij het openen van het bestand.",
     "open_folder": "Er is is fout gegaan bij het openen van de map.",
     "button": {
       "reload": "Nu verversen"
@@ -258,6 +267,7 @@
     }
   },
   "FilePicker": {
+    "retry": "Opnieuw proberen",
     "footer": {
       "buttons": {
         "documents": "Selecteren"
@@ -272,5 +282,12 @@
   "RecentNoAccess": {
     "file_title": "Je hebt geen toegang meer tot dit bestand",
     "folder_title": "Je hebt geen toegang meer tot deze map"
+  },
+  "OpenInNewTabButton": {
+    "label": "Openen in een nieuw tabblad"
+  },
+  "FileOpenerExternal": {
+    "unavailable": "Dit bestand is niet beschikbaar",
+    "unavailableReason": "Het is mogelijk verplaatst of verwijderd, of u hebt er geen toegang meer toe."
   }
 }

@@ -1,9 +1,10 @@
 import CozyClient, { Q, QueryDefinition } from 'cozy-client'
-import { QueryOptions } from 'cozy-client/types/types'
+import type { QueryOptions, QueryState } from 'cozy-client/types/types'
 import flag from 'cozy-flags'
 
 import { getFolderContentPartialFilter } from './getFolderContentPartialFilter'
 
+import { DEFAULT_SORT } from '@/config/sort'
 import { ROOT_DIR_ID, TRASH_DIR_ID } from '@/constants/config'
 import {
   DOCTYPE_AI_CHAT_ASSISTANTS,
@@ -37,7 +38,7 @@ interface buildDriveQueryParams {
 const DEFAULT_CACHE_TIMEOUT_QUERIES = 9 * 60 * 1000
 const defaultFetchPolicy = CozyClient.fetchPolicies.olderThan(
   DEFAULT_CACHE_TIMEOUT_QUERIES
-)
+) as (query: QueryState | null) => boolean
 
 export const buildDriveQuery: QueryBuilder<buildDriveQueryParams> = ({
   currentFolderId,
@@ -65,6 +66,28 @@ export const buildDriveQuery: QueryBuilder<buildDriveQueryParams> = ({
     fetchPolicy: defaultFetchPolicy
   }
 })
+
+/** Directories have no sortable size; use their normal name order instead. */
+export function buildDriveFolderQueries(
+  currentFolderId: string,
+  sort: { attribute: string; order: string }
+): [QueryConfig, QueryConfig] {
+  const folderSort = sort.attribute === 'size' ? DEFAULT_SORT : sort
+  return [
+    buildDriveQuery({
+      currentFolderId,
+      type: 'directory',
+      sortAttribute: folderSort.attribute,
+      sortOrder: folderSort.order
+    }),
+    buildDriveQuery({
+      currentFolderId,
+      type: 'file',
+      sortAttribute: sort.attribute,
+      sortOrder: sort.order
+    })
+  ]
+}
 
 export const buildRecentQuery: QueryBuilder = () => ({
   definition: () =>
@@ -258,6 +281,18 @@ interface BuildSharedDriveFileOrFolderByIdQuery {
   driveId: string
 }
 
+export const buildEffectiveRecipientsQuery: QueryBuilder<
+  BuildSharedDriveFileOrFolderByIdQuery
+> = ({ fileId, driveId }) => ({
+  definition: () =>
+    Q('io.cozy.sharings.recipients').effectiveRecipients(fileId, { driveId }),
+  options: {
+    as: `io.cozy.sharings.recipients/${driveId}/${fileId}`,
+    fetchPolicy: () => true,
+    backgroundFetching: false
+  }
+})
+
 export const buildSharedDriveFileOrFolderByIdQuery: QueryBuilder<
   BuildSharedDriveFileOrFolderByIdQuery
 > = ({ fileId, driveId }) => ({
@@ -265,6 +300,24 @@ export const buildSharedDriveFileOrFolderByIdQuery: QueryBuilder<
   options: {
     as: `io.cozy.files/${driveId}/${fileId}`,
     fetchPolicy: defaultFetchPolicy,
+    singleDocData: true,
+    enabled: !!fileId && !!driveId
+  }
+})
+
+// A member gets no realtime update of drive files in the store, so the
+// history fetches the versions of a drive file each time it opens.
+const fetchOnEachOpening = (): boolean => true
+
+export const buildSharedDriveFileWithVersionsQuery: QueryBuilder<
+  BuildSharedDriveFileOrFolderByIdQuery
+> = ({ fileId, driveId }) => ({
+  definition: () => Q('io.cozy.files').getById(fileId).sharingById(driveId),
+  options: {
+    as: `io.cozy.files/${driveId}/${fileId}/versions`,
+    fetchPolicy: fetchOnEachOpening,
+    // The history reports a failure from the query state.
+    onError: (): null => null,
     singleDocData: true,
     enabled: !!fileId && !!driveId
   }
@@ -287,7 +340,13 @@ export const buildAppsQuery: QueryBuilder = () => ({
   definition: () => Q('io.cozy.apps'),
   options: {
     as: `io.cozy.apps`,
-    fetchPolicy: defaultFetchPolicy
+    // A second useQuery would otherwise discard the rejecting in-flight promise.
+    fetchPolicy: (query: QueryState | null): boolean =>
+      query?.fetchStatus !== 'loading' &&
+      !query?.isFetching &&
+      defaultFetchPolicy(query),
+    // Subscribers receive the failure through the shared query state.
+    onError: (): null => null
   }
 })
 
@@ -325,7 +384,7 @@ export const buildFolderByPathQuery: QueryBuilder<string> = path => ({
         type: 'directory',
         path
       })
-      .indexFields(['type', ' path']),
+      .indexFields(['type', 'path']),
   options: {
     as: `io.cozy.files/path${path}`,
     fetchPolicy: defaultFetchPolicy

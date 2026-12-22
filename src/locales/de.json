@@ -151,6 +151,7 @@
   },
   "Files": {
     "share": {
+      "unavailable": "Die Freigabe ist derzeit nicht möglich. Es wurde nichts geändert.",
       "cta": "Freigeben",
       "title": "Freigeben",
       "details": {
@@ -540,7 +541,9 @@
     "error": "Etwas ist schiefgelaufen. Bitte versuchen Sie es erneut"
   },
   "FileOpenerExternal": {
-    "fileNotFoundError": "Fehler: Datei nicht gefunden"
+    "fileNotFoundError": "Fehler: Datei nicht gefunden",
+    "unavailable": "Diese Datei ist nicht verfügbar",
+    "unavailableReason": "Sie wurde möglicherweise verschoben oder gelöscht, oder Sie haben keinen Zugriff mehr darauf."
   },
   "TOS": {
     "updated": {
@@ -586,6 +589,7 @@
     }
   },
   "History": {
+    "loadError": "Der Verlauf dieser Datei konnte nicht geladen werden.",
     "description": "Die letzten 20 Versionen Ihrer Dateien werden automatisch behalten. Wählen Sie eine Version aus, um sie herunterzuladen.",
     "current_version": "Aktuelle Version",
     "loading": "Lädt...",
@@ -709,8 +713,7 @@
     "cancel": "Nein, nicht jetzt"
   },
   "searchbar": {
-    "placeholder": "Alle Dateien durchsuchen",
-    "empty": "Es wurde kein Ergebnis für die Suche \"%{query}\" gefunden"
+    "placeholder": "Alle Dateien durchsuchen"
   },
   "button": {
     "back": "Zurück",
@@ -898,6 +901,7 @@
     }
   },
   "FilePicker": {
+    "retry": "Wiederholen",
     "linkTitle": "Link für %{name}",
     "close": "Schließen",
     "recents": {
@@ -933,5 +937,8 @@
       "CONSTRAINT_VIOLATION": "Die ausgewählten Elemente erfüllen die Anforderungen für diese Aktion nicht.",
       "DOCUMENTS_FAILED": "Die ausgewählten Dokumente und ihre Pfade konnten nicht abgerufen werden."
     }
+  },
+  "OpenInNewTabButton": {
+    "label": "In neuem Tab öffnen"
   }
 }

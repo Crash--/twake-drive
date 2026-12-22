@@ -2,6 +2,7 @@ import type { Locator, Page } from '@playwright/test'
 
 import { escapeRegExp, expect, expectRowDisabled } from '../helpers/fixtures'
 import { t } from '../helpers/i18n'
+import { expectFolderBeforeFile } from './pickerOrdering'
 
 /**
  * Page object for the MoveTo destination picker.
@@ -161,11 +162,20 @@ export class MoveToPage {
     await expectRowDisabled(this.row(name))
   }
 
+  async expectFolderBeforeFile(folder: string, file: string): Promise<void> {
+    await expectFolderBeforeFile(this.row(folder), this.row(file))
+  }
+
   async folderId(name: string): Promise<string> {
     const row: Locator = await this.folderRow(name)
     const folderId = await row.getAttribute('data-file-id')
     if (!folderId) throw new Error(`No folder id found for ${name}`)
     return folderId
+  }
+
+  async openAncestor(name: string): Promise<void> {
+    await this.breadcrumb.getByText(name, { exact: true }).click()
+    await expect(this.moveButton).toBeEnabled()
   }
 
   async openFolder(name: string): Promise<void> {
@@ -200,6 +210,13 @@ export class MoveToPage {
     await expect(this.moveButton).toBeFocused()
     await this.page.keyboard.press('Enter')
     await expect(this.dialog).toBeHidden()
+  }
+
+  async openDriveRoot(): Promise<void> {
+    await this.breadcrumb
+      .getByRole('button', { name: t('Nav.item_drive') })
+      .click()
+    await expect(this.breadcrumb).toHaveText(t('Nav.item_drive'))
   }
 
   private async expectBreadcrumb(name: string): Promise<void> {

@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -6,9 +7,12 @@ import {
   within
 } from '@testing-library/react'
 import React from 'react'
+import { VirtuosoMockContext } from 'react-virtuoso'
 
 import CozyClient from 'cozy-client'
+import { receiveQueryResult } from 'cozy-client/dist/store'
 import { useDataProxy } from 'cozy-dataproxy-lib'
+import flag from 'cozy-flags'
 import { SharingContext } from 'cozy-sharing'
 import { SharingProvider } from 'cozy-sharing/dist/SharingProvider'
 
@@ -17,6 +21,8 @@ import IntentHandler from './IntentHandler'
 import { IntentLike } from 'test/components/IntentLike'
 
 import { ROOT_DIR_ID, TRASH_DIR_ID, TRASH_DIR_PATH } from '@/constants/config'
+import * as folderSort from '@/hooks/useFolderSort'
+import * as folderSorting from '@/modules/views/Folder/sortFiles'
 
 const mockCreateService = jest.fn()
 const mockGetIntent = jest.fn()
@@ -51,50 +57,76 @@ jest.mock('cozy-dataproxy-lib', () => ({
   useDataProxy: jest.fn()
 }))
 
-// JSDOM has no viewport: replace virtualization only, keeping the real rows,
-// cells, selection, navigation and confirmation handlers.
+// Use real virtualization when a test supplies viewport dimensions. Otherwise
+// render all rows so selection, navigation and confirmation need no scrolling.
 jest.mock('cozy-ui/transpiled/react/Table/Virtualized', () => {
   const React = require('react')
+  const { VirtuosoMockContext } = require('react-virtuoso')
+  const RealTable = jest.requireActual(
+    'cozy-ui/transpiled/react/Table/Virtualized'
+  ).default
   const VirtualizedTable = React.forwardRef(
     (
-      { rows, columns, context, components, componentsProps, isSelectedItem },
+      {
+        rows,
+        columns,
+        context,
+        components,
+        componentsProps,
+        isSelectedItem,
+        endReached
+      },
       ref
     ) => {
       const TableHead = components.TableHead
       const TableRow = components.TableRow
       return (
-        <table ref={ref}>
-          <TableHead>
-            <tr>
-              {columns.map(column => (
-                <th key={column.id}>{column.label}</th>
-              ))}
-            </tr>
-          </TableHead>
-          <tbody>
-            {rows.map(row => (
-              <TableRow
-                key={row._id}
-                item={row}
-                context={{ ...context, isSelectedItem }}
-              >
+        <>
+          <table ref={ref}>
+            <TableHead>
+              <tr>
                 {columns.map(column => (
-                  <td key={column.id}>
-                    {React.cloneElement(componentsProps.rowContent.children, {
-                      column,
-                      row
-                    })}
-                  </td>
+                  <th key={column.id}>{column.label}</th>
                 ))}
-              </TableRow>
-            ))}
-          </tbody>
-        </table>
+              </tr>
+            </TableHead>
+            <tbody>
+              {rows.map(row => (
+                <TableRow
+                  key={row._id}
+                  item={row}
+                  context={{ ...context, isSelectedItem }}
+                >
+                  {columns.map(column => (
+                    <td key={column.id}>
+                      {React.cloneElement(componentsProps.rowContent.children, {
+                        column,
+                        row
+                      })}
+                    </td>
+                  ))}
+                </TableRow>
+              ))}
+            </tbody>
+          </table>
+          {endReached && (
+            <button type="button" onClick={endReached}>
+              Load next page
+            </button>
+          )}
+        </>
       )
     }
   )
   VirtualizedTable.displayName = 'VirtualizedTable'
-  return { __esModule: true, default: VirtualizedTable }
+  const ViewportTable = React.forwardRef((props, ref) => {
+    const Table = React.useContext(VirtuosoMockContext)
+      ? RealTable
+      : VirtualizedTable
+    return <Table {...props} ref={ref} />
+  })
+  ViewportTable.displayName = 'ViewportTable'
+  return { __esModule: true, default: ViewportTable }
 })
 
 jest.mock('cozy-ui/transpiled/react/GridList/Virtualized', () => ({
@@ -228,7 +260,11 @@ function setup(
     action = 'PICK',
     hasWriteAccess = () => true,
     beforeRead = null,
-    sharing = {}
+    beforeList = null,
+    savedSort = null,
+    sharing = {},
+    wrapper,
+    pageSize = null
   } = {}
 ) {
   const documents = new Map(files.map(file => [file._id, { ...file }]))
@@ -254,20 +290,41 @@ function setup(
             if (!file) throw new Error('Document not found')
             return { data: { ...file } }
           }
+          if (operation.doctype === 'io.cozy.drive.settings') {
+            return {
+              data: savedSort
+                ? [
+                    {
+                      _id: 'sort',
+                      _type: operation.doctype,
+                      attributes: savedSort
+                    }
+                  ]
+                : []
+            }
+          }
+          if (beforeList) await beforeList(operation)
           if (rejectWarmupListing && !rejectedWarmup) {
             rejectedWarmup = true
             throw new Error('Warm-up content prefetch failed')
           }
-          return {
-            data:
-              operation.doctype === 'io.cozy.files'
-                ? [...documents.values()].filter(file =>
-                    operation.selector?.path
+          const matching =
+            operation.doctype === 'io.cozy.files'
+              ? [...documents.values()].filter(
+                  file =>
+                    (operation.selector?.path
                       ? file.path === operation.selector.path
-                      : file.dir_id === operation.selector?.dir_id
-                  )
-                : [],
-            next: false
+                      : file.dir_id === operation.selector?.dir_id) &&
+                    (typeof operation.selector?.type !== 'string' ||
+                      file.type === operation.selector.type)
+                )
+              : []
+          const offset = operation.skip ?? 0
+          return {
+            data: pageSize
+              ? matching.slice(offset, offset + pageSize)
+              : matching,
+            next: pageSize ? offset + pageSize < matching.length : false
           }
         },
         persistCozyData: async () => {}
@@ -342,7 +399,8 @@ function setup(
       >
         <IntentHandler intentId="intent-id" />
       </SharingContext.Provider>
-    </IntentLike>
+    </IntentLike>,
+    { wrapper }
   )
   return {
     ...rendered,
@@ -1261,7 +1319,10 @@ describe('PICK intent integration', () => {
 })
 
 describe('MOVE intent navigation integration', () => {
-  afterEach(() => jest.clearAllMocks())
+  afterEach(() => {
+    jest.restoreAllMocks()
+    jest.clearAllMocks()
+  })
 
   function setupMove(data = {}, options = {}) {
     const context = setup(
@@ -1303,6 +1364,485 @@ describe('MOVE intent navigation integration', () => {
     })
     return { ...context, failedIds }
   }
+
+  it('reuses the two warmed pages for the saved Move sort', async () => {
+    flag.mockImplementation(name => name === 'drive.save-sort-choice.enabled')
+    try {
+      const { requests } = setupMove(
+        {},
+        {
+          savedSort: { attribute: 'size', order: 'desc' },
+          files: [root, projects, { ...invoice, dir_id: ROOT_DIR_ID }]
+        }
+      )
+      expect(await waitForRow('projects')).toBeInTheDocument()
+      expect(await waitForRow('invoice')).toHaveAttribute(
+        'aria-disabled',
+        'true'
+      )
+      const listings = requests.filter(r => r.selector?.dir_id === ROOT_DIR_ID)
+      expect(listings.map(r => [r.selector.type, r.sort.slice(-1)[0]])).toEqual(
+        [
+          ['directory', { name: 'asc' }],
+          ['file', { size: 'desc' }]
+        ]
+      )
+      expect(
+        requests.filter(r => r.doctype === 'io.cozy.drive.settings')
+      ).toHaveLength(1)
+    } finally {
+      flag.mockImplementation(() => false)
+    }
+  })
+
+  it('opens the intent with usable folders and retries an unavailable first file page', async () => {
+    let rejectFiles
+    const pendingFiles = new Promise((resolve, reject) => {
+      rejectFiles = reject
+    })
+    let fileAttempts = 0
+    const { service } = setupMove(
+      {},
+      {
+        files: [root, projects, { ...invoice, dir_id: ROOT_DIR_ID }],
+        beforeList: operation => {
+          if (operation.selector?.type === 'file') {
+            fileAttempts++
+            if (fileAttempts === 1) return pendingFiles
+            if (fileAttempts === 2) throw new Error('Still offline')
+          }
+          return null
+        }
+      }
+    )
+    expect(await waitForRow('projects')).toBeInTheDocument()
+    expect(getRow('invoice')).toBe(null)
+    await waitFor(() =>
+      expect(service.notifyReadyToUse).toHaveBeenCalledTimes(1)
+    )
+    await act(async () => rejectFiles(new Error('File prefetch failed')))
+    const retry = await screen.findByRole('button', { name: 'Retry' })
+    expect(getRow('projects')).toBeInTheDocument()
+    fireEvent.click(retry)
+    expect(await waitForRow('invoice')).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  it('hides received sharing shortcuts before Move finishes loading sharings', async () => {
+    const userLink = {
+      ...invoice,
+      _id: 'user-link',
+      id: 'user-link',
+      name: 'Bookmark.url',
+      mime: 'application/internet-shortcut',
+      dir_id: ROOT_DIR_ID
+    }
+    const sharingShortcut = {
+      ...userLink,
+      _id: 'sharing-shortcut',
+      id: 'sharing-shortcut',
+      name: 'Received share.url',
+      metadata: { sharing: { status: 'seen' } }
+    }
+    setupMove(
+      {},
+      {
+        files: [root, projects, invoice, sharingShortcut, userLink],
+        sharing: { allLoaded: false }
+      }
+    )
+
+    expect(await waitForRow('user-link')).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    )
+    expect(getRow('sharing-shortcut')).toBe(null)
+  })
+
+  it('shows folders and files immediately while later pages remain available', async () => {
+    jest
+      .spyOn(folderSort, 'useFolderSort')
+      .mockReturnValue([{ attribute: 'name', order: 'asc' }, jest.fn(), true])
+    const secondFolder = {
+      ...projects,
+      _id: 'second-folder',
+      id: 'second-folder',
+      name: 'Z folder'
+    }
+    const thirdFolder = {
+      ...projects,
+      _id: 'third-folder',
+      id: 'third-folder',
+      name: 'A folder'
+    }
+    const firstFile = {
+      ...invoice,
+      _id: 'first-file',
+      id: 'first-file',
+      name: '10.txt',
+      dir_id: ROOT_DIR_ID
+    }
+    const secondFile = {
+      ...firstFile,
+      _id: 'second-file',
+      id: 'second-file',
+      name: '2.txt'
+    }
+    const thirdFile = {
+      ...firstFile,
+      _id: 'third-file',
+      id: 'third-file',
+      name: '1.txt'
+    }
+    const { requests } = setupMove(
+      {},
+      {
+        files: [
+          root,
+          projects,
+          secondFolder,
+          thirdFolder,
+          firstFile,
+          secondFile,
+          thirdFile,
+          invoice
+        ],
+        pageSize: 2
+      }
+    )
+    await waitForRow('second-folder')
+    expect(await waitForRow('first-file')).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    )
+    expect(getRow('third-folder')).toBe(null)
+    expect(
+      screen
+        .getAllByTestId('list-item')
+        .map(row => row.getAttribute('data-file-id'))
+    ).toEqual(['projects', 'second-folder', 'second-file', 'first-file'])
+    expect(
+      requests.some(
+        request =>
+          request.selector?.type === 'file' &&
+          request.selector?.dir_id === ROOT_DIR_ID
+      )
+    ).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Load next page' }))
+    expect(await waitForRow('third-folder')).toBeInTheDocument()
+    expect(await waitForRow('first-file')).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    )
+    expect(
+      screen
+        .getAllByTestId('list-item')
+        .map(row => row.getAttribute('data-file-id'))
+    ).toEqual([
+      'third-folder',
+      'projects',
+      'second-folder',
+      'second-file',
+      'first-file'
+    ])
+    expect(getRow('third-file')).toBe(null)
+    fireEvent.click(screen.getByRole('button', { name: 'Load next page' }))
+    expect(await waitForRow('third-file')).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    )
+    expect(
+      screen
+        .getAllByTestId('list-item')
+        .map(row => row.getAttribute('data-file-id'))
+    ).toEqual([
+      'third-folder',
+      'projects',
+      'second-folder',
+      'third-file',
+      'second-file',
+      'first-file'
+    ])
+  })
+
+  it('keeps local folders visible and retries a failed next page', async () => {
+    jest
+      .spyOn(folderSort, 'useFolderSort')
+      .mockReturnValue([{ attribute: 'name', order: 'asc' }, jest.fn(), true])
+    let failPage = true
+    const secondFolder = {
+      ...projects,
+      _id: 'second-folder',
+      id: 'second-folder'
+    }
+    setupMove(
+      {},
+      {
+        files: [root, projects, secondFolder, invoice],
+        pageSize: 1,
+        beforeList: operation => {
+          if (
+            failPage &&
+            operation.selector?.type === 'directory' &&
+            operation.skip > 0
+          ) {
+            failPage = false
+            throw new Error('Temporary page failure')
+          }
+        }
+      }
+    )
+    await waitForRow('projects')
+    fireEvent.click(screen.getByRole('button', { name: 'Load next page' }))
+    expect(
+      await screen.findByTestId('file-picker-source-error')
+    ).toBeInTheDocument()
+
+    expect(getRow('projects')).toBeInTheDocument()
+    expect(getRow('second-folder')).toBe(null)
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(await waitForRow('second-folder')).toBeInTheDocument()
+    expect(screen.queryByTestId('file-picker-source-error')).toBe(null)
+  })
+
+  it('shows loaded files but waits for the first folder page before paginating files', async () => {
+    let resolveFolders
+    const folderPage = new Promise(resolve => {
+      resolveFolders = resolve
+    })
+    const file = {
+      ...invoice,
+      _id: 'file-1',
+      id: 'file-1',
+      dir_id: ROOT_DIR_ID
+    }
+    const secondFile = { ...file, _id: 'file-2', id: 'file-2' }
+    setupMove(
+      {},
+      {
+        files: [root, projects, file, secondFile, invoice],
+        pageSize: 1,
+        beforeList: operation =>
+          operation.selector?.type === 'directory' ? folderPage : null
+      }
+    )
+    expect(await waitForRow('file-1')).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.queryByRole('button', { name: 'Load next page' })).toBe(null)
+
+    resolveFolders()
+    expect(await waitForRow('projects')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Load next page' }))
+    expect(await waitForRow('file-2')).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  function PickerViewport({ children }) {
+    return (
+      <VirtuosoMockContext.Provider
+        value={{ viewportHeight: 200, itemHeight: 40 }}
+      >
+        {children}
+      </VirtuosoMockContext.Provider>
+    )
+  }
+
+  it('does not sort the same Move rows again when the create-folder input opens', async () => {
+    const sort = jest.spyOn(folderSorting, 'sortFiles')
+    const { client } = setupMove()
+    await waitForRow('projects')
+    const create = await screen.findByRole('button', { name: /create folder/i })
+    await waitFor(() => expect(create).not.toBeDisabled())
+    sort.mockClear()
+    fireEvent.click(create)
+    expect(create).toBeDisabled()
+    expect(getRow('projects')).toBeInTheDocument()
+    expect(sort).not.toHaveBeenCalled()
+
+    act(() => {
+      client.store.dispatch(
+        receiveQueryResult(null, { data: { ...projects, name: 'Archive' } })
+      )
+    })
+    expect(
+      await within(getRow('projects')).findByTitle('Archive')
+    ).toBeInTheDocument()
+  })
+
+  it.each(['immediate', 'delayed'])(
+    'continues to files after an %s empty folder page at the visible end',
+    async timing => {
+      let releasePage
+      const emptyFolderPage = new Promise(resolve => {
+        releasePage = resolve
+      })
+      const files = ['first', 'second'].map(id => ({
+        ...invoice,
+        _id: id,
+        id,
+        dir_id: ROOT_DIR_ID
+      }))
+      const lastFolder = { ...projects, id: 'last', _id: 'last' }
+      const { requests, documents } = setupMove(
+        {},
+        {
+          files: [root, projects, lastFolder, ...files, invoice],
+          pageSize: 1,
+          wrapper: PickerViewport,
+          beforeList: op => {
+            if (op.selector?.type !== 'directory' || !op.skip) return null
+            documents.delete('last')
+            return timing === 'delayed' ? emptyFolderPage : null
+          }
+        }
+      )
+      if (timing === 'delayed') {
+        await waitFor(() =>
+          expect(
+            requests.some(
+              op => op.selector?.type === 'directory' && op.skip === 1
+            )
+          ).toBe(true)
+        )
+        expect(getRow('second')).toBe(null)
+        await act(async () => releasePage())
+      }
+      expect(await waitForRow('second')).toHaveAttribute(
+        'aria-disabled',
+        'true'
+      )
+      expect(
+        requests.filter(op => op.selector?.type === 'file' && op.skip === 1)
+      ).toHaveLength(1)
+    }
+  )
+
+  it('loads the next file when the list reached the end before empty folders resolved', async () => {
+    let resolveFolders
+    const folderPage = new Promise(resolve => {
+      resolveFolders = resolve
+    })
+    const files = ['first', 'second'].map(id => ({
+      ...invoice,
+      _id: id,
+      id,
+      dir_id: ROOT_DIR_ID
+    }))
+    const { requests } = setupMove(
+      {},
+      {
+        files: [root, files[0], { ...invoice, dir_id: ROOT_DIR_ID }, files[1]],
+        pageSize: 2,
+        wrapper: PickerViewport,
+        beforeList: operation =>
+          operation.selector?.type === 'directory' ? folderPage : null
+      }
+    )
+    const nextFileOffsets = () =>
+      requests
+        .filter(
+          request => request.selector?.type === 'file' && request.skip > 0
+        )
+        .map(request => request.skip)
+    expect(await waitForRow('first')).toHaveAttribute('aria-disabled', 'true')
+    expect(getRow('second')).toBe(null)
+    expect(nextFileOffsets()).toEqual([])
+    await act(async () => resolveFolders())
+    expect(await waitForRow('second')).toHaveAttribute('aria-disabled', 'true')
+    expect(nextFileOffsets()).toEqual([2])
+  })
+
+  it('shows folders while the first file page is still loading', async () => {
+    let resolveFiles
+    const filePage = new Promise(resolve => {
+      resolveFiles = resolve
+    })
+    const firstFile = {
+      ...invoice,
+      _id: 'first-file',
+      id: 'first-file',
+      dir_id: ROOT_DIR_ID
+    }
+    setupMove(
+      {},
+      {
+        files: [root, projects, firstFile, invoice],
+        beforeList: operation =>
+          operation.selector?.dir_id === ROOT_DIR_ID &&
+          operation.selector?.type === 'file'
+            ? filePage
+            : null
+      }
+    )
+    expect(await waitForRow('projects')).toBeInTheDocument()
+    expect(getRow('first-file')).toBe(null)
+    resolveFiles()
+    expect(await waitForRow('first-file')).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    )
+  })
+
+  it('continues past a fully filtered first page', async () => {
+    const hidden = {
+      ...projects,
+      _id: 'hidden',
+      id: 'hidden',
+      cozyMetadata: { createdByApp: 'nextcloud' }
+    }
+    const hidden2 = { ...hidden, _id: 'hidden-2', id: 'hidden-2' }
+    const { requests } = setupMove(
+      {},
+      {
+        files: [root, hidden, hidden2, projects, invoice],
+        pageSize: 2
+      }
+    )
+    expect(await waitForRow('projects')).toBeInTheDocument()
+    expect(getRow('hidden')).toBe(null)
+    expect(requests.some(request => request.skip === 2)).toBe(true)
+  })
+
+  it('shows folders before disabled files in the destination list', async () => {
+    jest
+      .spyOn(folderSort, 'useFolderSort')
+      .mockReturnValue([{ attribute: 'name', order: 'desc' }, jest.fn(), true])
+    const firstFile = {
+      ...invoice,
+      _id: 'first-file',
+      id: 'first-file',
+      dir_id: ROOT_DIR_ID
+    }
+    const secondFile = {
+      ...invoice,
+      _id: 'second-file',
+      id: 'second-file',
+      dir_id: ROOT_DIR_ID
+    }
+    const secondFolder = {
+      ...projects,
+      _id: 'second-folder',
+      id: 'second-folder'
+    }
+    const { requests } = setupMove(
+      {},
+      {
+        files: [root, firstFile, secondFile, projects, secondFolder, invoice],
+        pageSize: 2
+      }
+    )
+
+    await waitForRow('second-file')
+    expect(
+      requests.some(request => request.selector?.type === 'directory')
+    ).toBe(true)
+    const rows = screen.getAllByTestId('list-item')
+    expect(rows.map(row => row.getAttribute('data-file-id'))).toEqual([
+      'projects',
+      'second-folder',
+      'first-file',
+      'second-file'
+    ])
+    expect(getRow('first-file')).toHaveAttribute('aria-disabled', 'true')
+    expect(getRow('second-file')).toHaveAttribute('aria-disabled', 'true')
+  })
 
   it.each(['Cancel', 'Close'])(
     'reuses shared destination browsing, canonical Drive/Sharings tabs and cancels via %s without mutating',
@@ -1355,11 +1895,11 @@ describe('MOVE intent navigation integration', () => {
     expect(moveButton).toBeDisabled()
 
     fireEvent.click(row, { detail: 1 })
-    expect(
-      await within(screen.getByTestId('file-picker-breadcrumb')).findByText(
-        'Child'
-      )
-    ).toBeInTheDocument()
+    await waitFor(() =>
+      expect(
+        within(screen.getByTestId('file-picker-breadcrumb')).getByText('Child')
+      ).toBeInTheDocument()
+    )
     expect(getRow('child')).toBe(null)
     expect(documents.get('invoice').dir_id).toBe('projects')
     expect(writes).toEqual([])

@@ -6,6 +6,7 @@ import useFetchJSON from 'cozy-client/dist/hooks/useFetchJSON'
 import flag from 'cozy-flags'
 import { useSharingContext } from 'cozy-sharing'
 import useBreakpoints from 'cozy-ui/transpiled/react/providers/Breakpoints'
+import { useI18n } from 'twake-i18n'
 
 import { changeLocation } from '@/hooks/helpers'
 import logger from '@/lib/logger'
@@ -22,6 +23,10 @@ import {
 } from '@/modules/views/editor/helpers'
 import { useEditorAuthor } from '@/modules/views/editor/useEditorAuthor'
 
+// The interface languages of OnlyOffice for the app locales with a region:
+// zh and nl, and zh-TW, the only four-letter code among them
+const ONLYOFFICE_LANGS = { zh_CN: 'zh', zh_TW: 'zh-TW', nl_NL: 'nl' }
+
 const ONLYOFFICE_AI_PLUGIN = 'asc.{9DC93CDB-B576-4F0C-B55E-FCC9C48DD007}'
 
 const useConfig = () => {
@@ -31,9 +36,12 @@ const useConfig = () => {
     setIsEditorReady,
     isPublic,
     isReadOnly,
+    canWritePublicPdf,
+    isPublicPdfGrantPending,
     editorMode,
     isEditorModeView,
-    setOfficeKey
+    setOfficeKey,
+    isInIntent
   } = useOnlyOfficeContext()
   const client = useClient()
   const { getSharingById } = useSharingContext()
@@ -41,6 +49,7 @@ const useConfig = () => {
   const instanceUri = client.getStackClient().uri
   const [currentSearchParams] = useSearchParams()
   const { author, isLoading: isAuthorLoading } = useEditorAuthor({ isPublic })
+  const { lang } = useI18n()
 
   const [config, setConfig] = useState()
   const [status, setStatus] = useState('loading')
@@ -66,6 +75,11 @@ const useConfig = () => {
     if (isQueryLoading(queryResult) || fetchStatus === 'error' || config) return
 
     if (shouldBeOpenedOnOtherInstance(data, instanceUri)) {
+      // The page of another instance would take the frame of the intent away
+      if (isInIntent) {
+        setStatus('viewer')
+        return
+      }
       // No hash: the public page routes to the editor from these two params.
       const { document_id } = data.data.attributes
 
@@ -96,8 +110,9 @@ const useConfig = () => {
       return
     }
 
-    // The editor reads the author from its config at mount, so wait for it.
+    // The editor reads the author and mode from its config at mount.
     if (isAuthorLoading || (driveId && !sharing)) return
+    if (isPdfDoc && isPublicPdfGrantPending) return
 
     setOfficeKey(onlyoffice.document.key)
 
@@ -114,15 +129,17 @@ const useConfig = () => {
     }
 
     const serverEditorConfig = onlyoffice.editorConfig ?? onlyoffice.editor
+    const canWrite = isPublic && isPdfDoc ? canWritePublicPdf : !isReadOnly
     const docEditorConfig = {
       // complete config doc : https://api.onlyoffice.com/editors/advanced
       document: onlyoffice.document,
       editorConfig: {
         ...serverEditorConfig,
+        lang: lang
+          ? (ONLYOFFICE_LANGS[lang] ?? lang)
+          : serverEditorConfig?.lang,
         mode:
-          !isReadOnly && serverEditorConfig?.mode === 'edit'
-            ? editorMode
-            : 'view',
+          canWrite && serverEditorConfig?.mode === 'edit' ? editorMode : 'view',
         user: { name: author },
         ...(isPdfDoc && {
           coEditing: { ...serverEditorConfig?.coEditing, mode: 'fast' }
@@ -163,10 +180,14 @@ const useConfig = () => {
     setIsEditorReady,
     isPublic,
     isReadOnly,
+    canWritePublicPdf,
+    isPublicPdfGrantPending,
     author,
     isAuthorLoading,
     instanceUri,
+    isInIntent,
     isDesktop,
+    lang,
     currentSearchParams,
     setOfficeKey
   ])

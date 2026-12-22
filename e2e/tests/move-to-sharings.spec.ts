@@ -12,6 +12,7 @@ import {
 import { t } from '../helpers/i18n'
 import {
   createAndShareFolderWithBob,
+  holdFileSharings,
   openOwnerFolder,
   openSharedDrive
 } from '../helpers/sharing'
@@ -21,14 +22,17 @@ import {
   trashById,
   trashByName
 } from '../helpers/stack'
+import type { MoveToPage } from '../pages/MoveToPage'
 
 const FIXTURE = path.resolve(__dirname, '..', 'fixtures', 'sample.txt')
 const BOB_ROOT = `${USERS.bob.appUrl}/#/folder`
 const EDITOR_SHARE = `Move Editor Share ${stamp()}`
 const DESTINATION_SHARE = `Move Destination Share ${stamp()}`
 const VIEWER_SHARE = `Move Viewer Share ${stamp()}`
-const NESTED_DESTINATION = `Move Nested Destination ${stamp()}`
-const SEEDED_FILE = `Move Seeded File ${stamp()}.txt`
+const NESTED_DESTINATION = `Z Move Nested Destination ${stamp()}`
+const SEEDED_FILE = `A Move Seeded File ${stamp()}.txt`
+// The shortcut the stack creates in the root of Bob for the sharing
+const EDITOR_SHARE_SHORTCUT = `${EDITOR_SHARE}.url`
 let seededFileId: string | null = null
 
 test.describe.serial('MoveTo sharing destinations', () => {
@@ -95,7 +99,8 @@ test.describe.serial('MoveTo sharing destinations', () => {
         await aliceDrive.row(sourceFile).waitVisible()
         const moveTo = await aliceDrive.row(sourceFile).openMoveTo()
         await moveTo.openFolder(EDITOR_SHARE)
-        if (!nested) await moveTo.expectRowDisabled(SEEDED_FILE)
+        if (!nested)
+          await moveTo.expectFolderBeforeFile(NESTED_DESTINATION, SEEDED_FILE)
         if (nested) await moveTo.openFolder(NESTED_DESTINATION)
         await moveTo.confirmSharedFolderMove()
 
@@ -131,11 +136,27 @@ test.describe.serial('MoveTo sharing destinations', () => {
       await bobDrive.uploadFiles(sourcePath)
       await bobDrive.row(sourceFile).waitVisible()
 
-      const moveTo = await bobDrive.row(sourceFile).openMoveTo()
+      const releaseSharings = await holdFileSharings(bobPage)
+      let moveTo: MoveToPage
+      try {
+        await bobPage.reload()
+        await bobDrive.row(sourceFile).waitVisible()
+        await bobDrive.row(EDITOR_SHARE_SHORTCUT).waitHidden()
+        moveTo = await bobDrive.row(sourceFile).openMoveTo()
+        await expect(moveTo.row(sourceFile)).toBeVisible()
+        await expect(moveTo.row(EDITOR_SHARE_SHORTCUT)).toHaveCount(0)
+      } finally {
+        await releaseSharings()
+      }
+      // The picker only lets the user navigate once the sharings are loaded
+      await expect(moveTo.createFolderButton).toBeEnabled()
+
       await moveTo.expectDestinationTabs()
       await moveTo.openSharings()
+      await expect(moveTo.row(EDITOR_SHARE)).toBeVisible()
+      await expect(moveTo.row(EDITOR_SHARE_SHORTCUT)).toHaveCount(0)
       await moveTo.openFolder(EDITOR_SHARE)
-      await moveTo.expectRowDisabled(SEEDED_FILE)
+      await moveTo.expectFolderBeforeFile(NESTED_DESTINATION, SEEDED_FILE)
       await moveTo.openFolder(NESTED_DESTINATION)
       await moveTo.confirmSharedFolderMove()
 

@@ -7,6 +7,7 @@ import styles from '@/styles/filelist.styl'
 
 import { FabContext } from '@/lib/FabProvider'
 import { useSelectionContext } from '@/modules/selection/SelectionProvider'
+import { useSpaceScrollElement } from '@/modules/views/Space/useWatchSpaceScroll'
 
 /**
  * Renders the body of the file list.
@@ -20,9 +21,11 @@ import { useSelectionContext } from '@/modules/selection/SelectionProvider'
 const FileListBody = ({ className, children }) => {
   const { isSelectionBarVisible } = useSelectionContext()
   const { isFabDisplayed } = useContext(FabContext)
+  const [, setElement] = useSpaceScrollElement()
 
   return (
     <TableBody
+      ref={setElement}
       data-testid="fil-content-body"
       className={cx(className, styles['fil-content-body'], {
         [styles['fil-content-body--selectable']]: isSelectionBarVisible,

@@ -51,7 +51,8 @@ rules are not a request for repository-wide rewrites or changes to external APIs
   move to named variables.
 - Pass props explicitly instead of using prop spreads, so the component contract
   is visible at the call site.
-- One component per file.
+- One component per file when it is non-trivial. A small private sub-component
+  may stay in its parent's file.
 - Use the design system's components rather than raw HTML elements when one
   exists (`TextField` instead of `<input>`).
 - Group callback props (`on*`) last, consistently in parameter destructuring,
@@ -59,8 +60,9 @@ rules are not a request for repository-wide rewrites or changes to external APIs
 - Use semantic styling utilities rather than palette-specific classes such as
   `u-bg-paleGrey`, and semantic colour variables (`var(--primaryContrastTextColor)`)
   rather than raw ones (`var(--white)`, a hex code). Follow the existing
-  design-system constraints in `AGENTS.md`; a missing semantic variant is not
-  permission to introduce an inline style.
+  design-system constraints in `AGENTS.md`, inline `style` included; a missing
+  semantic variant is a question for the design system, not a reason for a
+  custom style.
 
 ## Logic and responsibilities
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { useClient, useQuery } from 'cozy-client'
 
+import logger from '@/lib/logger'
 import { buildPersonalRecentsQuery } from '@/queries'
 
 const recentsQuery = buildPersonalRecentsQuery()
@@ -21,6 +22,15 @@ const fetchMoreUntilRows = async (client, fetchMore) => {
     page = await fetchMore()
   } while (page?.next && page.data.length === 0)
   return true
+}
+
+// A failed load stays on the query, which the list shows as failed.
+const loadAndForget = async load => {
+  try {
+    await load()
+  } catch (error) {
+    logger.warn('Failed to load more recents', error)
+  }
 }
 
 const useFetchMoreRecents = ({
@@ -43,7 +53,7 @@ const useFetchMoreRecents = ({
   const isIdle = fetchStatus === 'loaded' && !isFetching
 
   useEffect(() => {
-    if (hasOnlyEmptyPages && isIdle) fetchMore()
+    if (hasOnlyEmptyPages && isIdle) loadAndForget(fetchMore)
   }, [hasOnlyEmptyPages, isIdle, fetchMore])
 
   // Only hidden rows need to know when a load ends, to go on after it.
@@ -72,7 +82,7 @@ const useFetchMoreRecents = ({
   useEffect(() => {
     if (isFetching || !isPendingRef.current) return
     isPendingRef.current = false
-    fetchMoreRecents()
+    loadAndForget(fetchMoreRecents)
   }, [isFetching, fetchMoreRecents])
 
   // A page of hidden rows adds nothing to the list, so the end stays in view
@@ -84,7 +94,7 @@ const useFetchMoreRecents = ({
       setAskedAtCount(null)
       return
     }
-    loadMore()
+    loadAndForget(loadMore)
   }, [
     askedAtCount,
     isLoadingMore,

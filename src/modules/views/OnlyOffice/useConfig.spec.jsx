@@ -5,6 +5,7 @@ import useFetchJSON from 'cozy-client/dist/hooks/useFetchJSON'
 import flag from 'cozy-flags'
 import { useSharingContext } from 'cozy-sharing'
 import useBreakpoints from 'cozy-ui/transpiled/react/providers/Breakpoints'
+import { useI18n } from 'twake-i18n'
 
 import { officeDoc } from 'test/data'
 
@@ -41,6 +42,7 @@ jest.mock('@/modules/views/OnlyOffice/helpers', () => ({
   isOfficeEnabled: jest.fn(() => true)
 }))
 jest.mock('cozy-flags')
+jest.mock('twake-i18n', () => ({ useI18n: jest.fn() }))
 jest.mock('cozy-sharing', () => ({ useSharingContext: jest.fn() }))
 jest.mock('@/lib/logger', () => ({
   __esModule: true,
@@ -86,10 +88,15 @@ const setup = ({
   isAuthorLoading = false,
   isPublic = false,
   isReadOnly = false,
+  canWritePublicPdf = false,
+  isPublicPdfGrantPending = false,
   driveId = null,
   sharing = null,
-  serverUrl = data.data.attributes.onlyoffice?.url
+  isInIntent = false,
+  serverUrl = data.data.attributes.onlyoffice?.url,
+  lang = 'fr'
 } = {}) => {
+  useI18n.mockReturnValue({ lang })
   useClient.mockReturnValue({
     getStackClient: () => ({ uri: 'https://bob.cozy.example' })
   })
@@ -116,11 +123,14 @@ const setup = ({
     setIsEditorReady: jest.fn(),
     isPublic,
     isReadOnly,
+    canWritePublicPdf,
+    isPublicPdfGrantPending,
     username: undefined,
     isFromSharing: false,
     editorMode: 'edit',
     isEditorModeView: false,
-    setOfficeKey: jest.fn()
+    setOfficeKey: jest.fn(),
+    isInIntent
   })
 
   return renderHook(() => useConfig())
@@ -140,6 +150,41 @@ describe('useConfig', () => {
     expect(result.current.config.docEditorConfig.editorConfig.user.name).toBe(
       'Bob'
     )
+  })
+
+  it('opens the editor in the language of the user, not the one of the instance hosting the document', async () => {
+    const { result } = setup({
+      driveId: 'received-drive',
+      sharing: { attributes: { owner: false } },
+      lang: 'fr'
+    })
+
+    await waitFor(() => expect(result.current.config).toBeDefined())
+
+    expect(result.current.config.docEditorConfig.editorConfig.lang).toBe('fr')
+  })
+
+  it.each([
+    ['zh_CN', 'zh'],
+    ['zh_TW', 'zh-TW'],
+    ['nl_NL', 'nl']
+  ])(
+    'gives OnlyOffice the language %s as the code it knows, %s',
+    async (lang, code) => {
+      const { result } = setup({ lang })
+
+      await waitFor(() => expect(result.current.config).toBeDefined())
+
+      expect(result.current.config.docEditorConfig.editorConfig.lang).toBe(code)
+    }
+  )
+
+  it('keeps the language returned by the stack when the user has none', async () => {
+    const { result } = setup({ lang: null })
+
+    await waitFor(() => expect(result.current.config).toBeDefined())
+
+    expect(result.current.config.docEditorConfig.editorConfig.lang).toBe('en')
   })
 
   it.each([
@@ -323,6 +368,66 @@ describe('useConfig', () => {
     expect(result.current.config.docEditorConfig.editorConfig.mode).toBe('view')
   })
 
+  it.each([
+    ['edit', true],
+    ['view', false]
+  ])(
+    'prepares the public PDF session in %s mode only after the grant resolves',
+    async (mode, canWrite) => {
+      flag.mockImplementation(
+        name => name === 'drive.onlyoffice.pdf-editing.enabled'
+      )
+      const { result, rerender } = setup({
+        data: pdfOfficeDoc,
+        isPublic: true,
+        isPublicPdfGrantPending: true
+      })
+      expect(result.current.config).toBeUndefined()
+
+      useOnlyOfficeContext.mockReturnValue({
+        ...useOnlyOfficeContext(),
+        isPublicPdfGrantPending: false,
+        canWritePublicPdf: canWrite
+      })
+      rerender()
+
+      await waitFor(() =>
+        expect(result.current.config?.docEditorConfig.editorConfig.mode).toBe(
+          mode
+        )
+      )
+    }
+  )
+
+  it('honors a view-only server session even when the public PDF grant allows editing', async () => {
+    flag.mockImplementation(
+      name => name === 'drive.onlyoffice.pdf-editing.enabled'
+    )
+    const { attributes } = pdfOfficeDoc.data
+    const { result } = setup({
+      isPublic: true,
+      canWritePublicPdf: true,
+      data: {
+        data: {
+          ...pdfOfficeDoc.data,
+          attributes: {
+            ...attributes,
+            onlyoffice: {
+              ...attributes.onlyoffice,
+              editorConfig: { mode: 'view' }
+            }
+          }
+        }
+      }
+    })
+
+    await waitFor(() =>
+      expect(result.current.config?.docEditorConfig.editorConfig.mode).toBe(
+        'view'
+      )
+    )
+  })
+
   it('selects the viewer without treating disabled Office as an error', async () => {
     isOfficeEnabled.mockReturnValue(false)
     const { result } = setup({ data: pdfOfficeDoc })
@@ -360,4 +465,26 @@ describe('useConfig', () => {
       )
     }
   )
+
+  it('shows the viewer instead of leaving the open intent for another instance', async () => {
+    const { result } = setup({
+      isInIntent: true,
+      data: {
+        data: {
+          ...officeDoc,
+          attributes: {
+            ...officeDoc.attributes,
+            protocol: 'https',
+            instance: 'alice.cozy.example',
+            subdomain: 'flat',
+            sharecode: 'abc123',
+            document_id: 'owner-file-id'
+          }
+        }
+      }
+    })
+
+    await waitFor(() => expect(result.current.status).toBe('viewer'))
+    expect(changeLocation).not.toHaveBeenCalled()
+  })
 })

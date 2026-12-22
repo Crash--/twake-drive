@@ -56,6 +56,8 @@ test.describe.serial('Shared drive files in Recents (recipient)', () => {
     await bobPage.waitForURL(/\/recent/)
 
     await bobDrive.row(SHARED_FILE_NAME).waitVisible({ timeout: 25_000 })
+    // The shortcut the stack creates in the root of Bob for the sharing
+    await bobDrive.row(`${DRIVE_NAME}.url`).waitHidden()
 
     const viewer = new FileViewerPage(bobPage)
     const [proxiedDownload] = await Promise.all([

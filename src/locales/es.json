@@ -151,6 +151,7 @@
   },
   "Files": {
     "share": {
+      "unavailable": "No se puede compartir en este momento. No se ha modificado nada.",
       "cta": "Compartir",
       "title": "Compartir",
       "details": {
@@ -540,7 +541,9 @@
     "error": "Algo ha fallado, vuelva a ensayar"
   },
   "FileOpenerExternal": {
-    "fileNotFoundError": "Error: archivo no encontrado"
+    "fileNotFoundError": "Error: archivo no encontrado",
+    "unavailable": "Este archivo no está disponible",
+    "unavailableReason": "Es posible que se haya movido o eliminado, o que ya no tenga acceso a él."
   },
   "TOS": {
     "updated": {
@@ -586,6 +589,7 @@
     }
   },
   "History": {
+    "loadError": "No se ha podido cargar el historial de este archivo.",
     "description": "Las últimas 20 versiones de sus archivos se guardan automáticamente. Seleccione una versión para descargarla.",
     "current_version": "Versión actual",
     "loading": "Cargando...",
@@ -709,8 +713,7 @@
     "cancel": "No, ahora no"
   },
   "searchbar": {
-    "placeholder": "Buscar",
-    "empty": "No se ha encontrado ningún resultado para su consulta “%{query}”"
+    "placeholder": "Buscar"
   },
   "button": {
     "back": "Volver",
@@ -898,6 +901,7 @@
     }
   },
   "FilePicker": {
+    "retry": "Reinténtelo",
     "linkTitle": "Enlace para %{name}",
     "close": "Cerrar",
     "recents": {
@@ -933,5 +937,8 @@
       "CONSTRAINT_VIOLATION": "Los elementos seleccionados no cumplen los requisitos de esta acción.",
       "DOCUMENTS_FAILED": "No se pudieron recuperar los documentos seleccionados y sus rutas."
     }
+  },
+  "OpenInNewTabButton": {
+    "label": "Abrir en una pestaña nueva"
   }
 }

@@ -1,4 +1,4 @@
-import React, { useEffect, useCallback } from 'react'
+import React, { useEffect, useCallback, useRef } from 'react'
 import { useDispatch } from 'react-redux'
 
 import { isFile } from 'cozy-client/dist/models/file'
@@ -15,6 +15,7 @@ import {
   OPERATION_CUT
 } from '@/contexts/ClipboardProvider'
 import { useDisplayedFolder } from '@/hooks'
+import { useFetchLoadedSharingContext } from '@/lib/LoadedSharingContext'
 import { hasWriteAccessToItems } from '@/modules/actions/helpers'
 import DeleteConfirm from '@/modules/drive/DeleteConfirm'
 import { startRenamingAsync } from '@/modules/drive/rename'
@@ -98,6 +99,7 @@ export const useKeyboardShortcuts = ({
     copyFiles,
     cutFiles,
     clearClipboard,
+    clearPastedFiles,
     hasClipboardData,
     showMoveValidationModal
   } = useClipboardContext()
@@ -112,6 +114,10 @@ export const useKeyboardShortcuts = ({
     : displayedFolder
 
   const isApple = isMacOS()
+  const fetchLoadedSharingContext =
+    useFetchLoadedSharingContext() as () => Promise<unknown>
+  // A paste can wait for the sharings: pasting again meanwhile would move twice
+  const isPastingRef = useRef(false)
 
   const handleCopy = useCallback(() => {
     if (!allowCopy) {
@@ -151,11 +157,7 @@ export const useKeyboardShortcuts = ({
 
     const parentFolderIds = selectedItems.map(item => item.dir_id)
 
-    cutFiles(
-      selectedItems,
-      new Set(parentFolderIds),
-      currentFolder as IOCozyFile
-    )
+    cutFiles(selectedItems, new Set(parentFolderIds))
     const message =
       selectedItems.length === 1
         ? t('alert.item_cut')
@@ -166,7 +168,6 @@ export const useKeyboardShortcuts = ({
     selectedItems,
     allowCut,
     hasItemWriteAccess,
-    currentFolder,
     cutFiles,
     t,
     showAlert,
@@ -196,17 +197,22 @@ export const useKeyboardShortcuts = ({
       return
     }
 
+    if (isPastingRef.current) return
+    isPastingRef.current = true
     try {
+      const loadedSharingContext =
+        sharingContext && clipboardData.operation === OPERATION_CUT
+          ? await fetchLoadedSharingContext()
+          : sharingContext
       const results = (await handlePasteOperation(
         client,
         clipboardData.files,
         clipboardData.operation,
-        clipboardData.sourceDirectory,
         currentFolder,
         {
           showAlert,
           t,
-          sharingContext,
+          sharingContext: loadedSharingContext,
           showMoveValidationModal,
           isPublic
         }
@@ -247,7 +253,7 @@ export const useKeyboardShortcuts = ({
       }
 
       if (clipboardData.operation === OPERATION_CUT) {
-        clearClipboard()
+        clearPastedFiles(clipboardData.files)
       }
 
       onPaste?.()
@@ -256,6 +262,8 @@ export const useKeyboardShortcuts = ({
         message: t('alert.paste_error'),
         severity: 'error'
       })
+    } finally {
+      isPastingRef.current = false
     }
   }, [
     hasClipboardData,
@@ -265,14 +273,14 @@ export const useKeyboardShortcuts = ({
     clipboardData.operation,
     clipboardData.sourceFolderIds,
     clipboardData.files,
-    clipboardData.sourceDirectory,
     showAlert,
     t,
     sharingContext,
+    fetchLoadedSharingContext,
     showMoveValidationModal,
     isPublic,
     onPaste,
-    clearClipboard,
+    clearPastedFiles,
     addItems
   ])
 

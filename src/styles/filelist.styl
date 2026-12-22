@@ -1,5 +1,8 @@
-@require 'components/table.styl'
-@require 'settings/z-index.styl'
+@require 'breakpoints.styl'
+
+// Stays above .fil-content-column:hover, which must win on a hovered selected grid tile
+.fil-content-row-selected, .fil-content-column-selected, .fil-content-row-selected:hover, .fil-content-column-selected:hover
+    background-color var(--actionColorSelected)
 
 .fil-file-list-container
     &:focus-visible
@@ -16,9 +19,6 @@
     &--center
         justify-content center
 
-.fil-content-row-selected
-    @extend $table-row-selected
-
 .fil-content-row-actioned
     background-color var(--contrastBackgroundColor)
 
@@ -30,7 +30,7 @@
         background inherit
 
 .fil-content-row-bigger
-    height rem(128)
+    height 8rem
 
 .fil-content-head-grid-view
     display none
@@ -57,7 +57,7 @@
         position absolute
         top 0
         left 0
-        z-index $popover-index
+        z-index var(--zIndex-popover)
 
     .fil-content-file-action
         position absolute
@@ -76,8 +76,6 @@
     height 12rem
 
 .fil-content-column-selected
-    @extend $table-row-selected
-
     .fil-content-file-select
         opacity 1
 
@@ -149,7 +147,7 @@ column-width-thumbnail-bigger = 7rem
     user-select none
     background-position 0 center
     background-repeat no-repeat
-    background-size rem(32) rem(32)
+    background-size 2rem 2rem
 
     &-openable
         cursor pointer
@@ -255,16 +253,6 @@ column-width-thumbnail-bigger = 7rem
 .fil-content-status
 .fil-content-header-status
     flex 0 0 column-width-medium
-
-    .fil-content-offline
-        display none
-        justify-content center
-        align-items center
-        width 1.25rem
-        margin-left 1rem
-        height 1.25rem
-        background-color var(--malachite)
-        border-radius 50%
 
 .fil-content-header-sharing-shortcut
 .fil-content-sharing-shortcut
@@ -491,7 +479,7 @@ column-width-thumbnail-bigger = 7rem
         height 4rem
 
     .fil-content-row-bigger
-        height rem(128)
+        height 8rem
 
     .fil-content-head
     .fil-content-date
@@ -522,9 +510,6 @@ column-width-thumbnail-bigger = 7rem
         display    block
         flex       0 0 auto
         padding    0
-
-        .fil-content-offline
-            display inline-flex
 
         .fil-content-sharestatus
             display none

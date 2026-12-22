@@ -1,13 +1,14 @@
 import { useEffect, useState, useMemo } from 'react'
 
 import { useClient } from 'cozy-client'
+import { isSharingShortcut } from 'cozy-client/dist/models/file'
 import { useDataProxy } from 'cozy-dataproxy-lib'
 
 import logger from '@/lib/logger'
 import { buildRecentQuery } from '@/queries'
 
 const useDataProxyRecents = () => {
-  const [data, setData] = useState([])
+  const [recents, setRecents] = useState([])
   const [fetchStatus, setFetchStatus] = useState('loading')
   const [error, setError] = useState(null)
   const dataProxy = useDataProxy()
@@ -16,6 +17,7 @@ const useDataProxyRecents = () => {
   const recentQuery = useMemo(() => buildRecentQuery(), [])
 
   useEffect(() => {
+    let isCurrent = true
     const fetchRecents = async () => {
       setFetchStatus('loading')
       setError(null)
@@ -23,10 +25,12 @@ const useDataProxyRecents = () => {
       if (dataProxy.dataProxyServicesAvailable) {
         try {
           const data = await dataProxy.recents()
-          setData(data || [])
+          if (!isCurrent) return
+          setRecents(data || [])
           setFetchStatus('loaded')
           return
         } catch (err) {
+          if (!isCurrent) return
           logger.error('Error fetching recents from dataproxy', err)
         }
       }
@@ -37,9 +41,11 @@ const useDataProxyRecents = () => {
             definition: recentQuery.definition(),
             options: recentQuery.options
           })
-          setData(result?.data || [])
+          if (!isCurrent) return
+          setRecents(result?.data || [])
           setFetchStatus('loaded')
         } catch (err) {
+          if (!isCurrent) return
           logger.warn('Error fetching recents from fallback query', err)
           setError(err)
           setFetchStatus('error')
@@ -51,7 +57,15 @@ const useDataProxyRecents = () => {
     }
 
     fetchRecents()
+    return () => {
+      isCurrent = false
+    }
   }, [dataProxy, client, recentQuery])
+
+  const data = useMemo(
+    () => recents.filter(file => !isSharingShortcut(file)),
+    [recents]
+  )
 
   return { data, fetchStatus, error }
 }

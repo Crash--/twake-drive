@@ -34,6 +34,21 @@ const reportSpaceFiles = (driveId, count) => {
   space.reportMetadata(filesMetadata())
 }
 
+let scrollElement = null
+let stopWatchingScroll = null
+
+const watchSpaceScroll = element => {
+  stopWatchingScroll?.()
+  scrollElement = element
+  stopWatchingScroll = space?.watchScroll(element) ?? null
+  return () => {
+    if (scrollElement !== element) return
+    stopWatchingScroll?.()
+    scrollElement = null
+    stopWatchingScroll = null
+  }
+}
+
 const reportOverlayRegion = region => space?.reportOverlayRegion(region)
 
 const makeOverlayTheme = overlay => outerTheme => {
@@ -69,10 +84,12 @@ const useTwakeSpace = () => {
       })
     space.syncHistory({ onLoad: show, onNavigate: show })
     if (filesByDrive.size > 0) space.reportMetadata(filesMetadata())
+    if (scrollElement) stopWatchingScroll = space.watchScroll(scrollElement)
     const { disconnect } = space
     return () => {
       disconnect()
       space = null
+      stopWatchingScroll = null
     }
   }, [])
 
@@ -127,4 +144,10 @@ const SpaceRootRedirect = () => {
   return <Navigate to={folderId} replace />
 }
 
-export { SpaceLayout, SpaceRootRedirect, reportSpaceFiles, useTwakeSpace }
+export {
+  SpaceLayout,
+  SpaceRootRedirect,
+  reportSpaceFiles,
+  useTwakeSpace,
+  watchSpaceScroll
+}
